@@ -1,5 +1,19 @@
 export type DigestMode = 'RANDOM' | 'SELECTED_ONLY' | 'NEW_ONLY' | 'ALL_MATCHING';
 export type EmailProvider = 'resend' | 'brevo' | 'cloudflare' | 'webhook';
+export type BackupFormat = 'both' | 'json' | 'markdown';
+
+export interface GoogleDriveBackupConfig {
+  enabled: boolean;
+  autoBackupOnSync: boolean;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  folderName: string;
+  format: BackupFormat;
+  lastBackupAt: number;
+  lastBackupError: string;
+  lastBackupFiles: string[];
+}
 
 export interface EmailRule {
   id: string;
@@ -34,6 +48,7 @@ export interface CloudSettings {
   timezone: string;
   email: EmailProviderConfig;
   rules: EmailRule[];
+  gdrive?: GoogleDriveBackupConfig;
 }
 
 export interface SyncHighlightInput {
@@ -118,6 +133,21 @@ export function defaultRule(timezone = 'UTC'): EmailRule {
   };
 }
 
+export function defaultGdriveConfig(): GoogleDriveBackupConfig {
+  return {
+    enabled: false,
+    autoBackupOnSync: true,
+    clientId: '',
+    clientSecret: '',
+    refreshToken: '',
+    folderName: 'Readwiser Backups',
+    format: 'both',
+    lastBackupAt: 0,
+    lastBackupError: '',
+    lastBackupFiles: [],
+  };
+}
+
 export function defaultSettings(): CloudSettings {
   return {
     enabled: false,
@@ -130,6 +160,7 @@ export function defaultSettings(): CloudSettings {
       webhookUrl: '',
     },
     rules: [defaultRule('UTC')],
+    gdrive: defaultGdriveConfig(),
   };
 }
 
@@ -226,6 +257,40 @@ export function normalizeSettings(
     return normalized;
   });
 
+  // Preserve stored Google Drive OAuth secrets if client sends blank/masked placeholder
+  const prevGdrive: GoogleDriveBackupConfig = { ...defaultGdriveConfig(), ...(prev.gdrive ?? {}) };
+  const rawGdrive: Partial<GoogleDriveBackupConfig> = incoming.gdrive ?? {};
+  const gdriveFormat: BackupFormat =
+    rawGdrive.format === 'both' || rawGdrive.format === 'json' || rawGdrive.format === 'markdown'
+      ? rawGdrive.format
+      : prevGdrive.format;
+  const mergeSecret = (incomingVal: unknown, existingVal: string): string => {
+    if (typeof incomingVal !== 'string') return existingVal;
+    const trimmed = incomingVal.trim();
+    if (trimmed === '__CLEAR__') return '';
+    if (trimmed.length > 0 && !trimmed.startsWith('••••')) return trimmed;
+    return existingVal;
+  };
+  const gdrive: GoogleDriveBackupConfig = {
+    enabled: typeof rawGdrive.enabled === 'boolean' ? rawGdrive.enabled : prevGdrive.enabled,
+    autoBackupOnSync:
+      typeof rawGdrive.autoBackupOnSync === 'boolean'
+        ? rawGdrive.autoBackupOnSync
+        : prevGdrive.autoBackupOnSync,
+    clientId:
+      typeof rawGdrive.clientId === 'string' ? rawGdrive.clientId.trim() : prevGdrive.clientId,
+    clientSecret: mergeSecret(rawGdrive.clientSecret, prevGdrive.clientSecret),
+    refreshToken: mergeSecret(rawGdrive.refreshToken, prevGdrive.refreshToken),
+    folderName:
+      typeof rawGdrive.folderName === 'string' && rawGdrive.folderName.trim()
+        ? rawGdrive.folderName.trim().slice(0, 120)
+        : prevGdrive.folderName || 'Readwiser Backups',
+    format: gdriveFormat,
+    lastBackupAt: prevGdrive.lastBackupAt,
+    lastBackupError: prevGdrive.lastBackupError,
+    lastBackupFiles: prevGdrive.lastBackupFiles,
+  };
+
   return {
     enabled: typeof incoming.enabled === 'boolean' ? incoming.enabled : prev.enabled,
     timezone: tz,
@@ -242,20 +307,30 @@ export function normalizeSettings(
         typeof rawEmail.webhookUrl === 'string' ? rawEmail.webhookUrl.trim() : prev.email.webhookUrl,
     },
     rules: rules.length > 0 ? rules : [defaultRule(tz)],
+    gdrive,
   };
 }
 
 export function maskSettingsForClient(settings: CloudSettings): CloudSettings & {
   email: EmailProviderConfig & { hasProviderApiKey: boolean };
+  gdrive: GoogleDriveBackupConfig & { hasClientSecret: boolean; hasRefreshToken: boolean };
 } {
   const key = settings.email.providerApiKey;
   const masked = key ? `••••${key.slice(-4)}` : '';
+  const gd: GoogleDriveBackupConfig = { ...defaultGdriveConfig(), ...(settings.gdrive ?? {}) };
   return {
     ...settings,
     email: {
       ...settings.email,
       providerApiKey: masked,
       hasProviderApiKey: Boolean(key),
+    },
+    gdrive: {
+      ...gd,
+      clientSecret: gd.clientSecret ? `••••${gd.clientSecret.slice(-4)}` : '',
+      refreshToken: gd.refreshToken ? `••••${gd.refreshToken.slice(-4)}` : '',
+      hasClientSecret: Boolean(gd.clientSecret),
+      hasRefreshToken: Boolean(gd.refreshToken),
     },
   };
 }

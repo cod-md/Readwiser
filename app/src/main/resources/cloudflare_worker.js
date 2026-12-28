@@ -20,6 +20,20 @@ function defaultRule(timezone = "UTC") {
     lastSentAt: 0
   };
 }
+function defaultGdriveConfig() {
+  return {
+    enabled: false,
+    autoBackupOnSync: true,
+    clientId: "",
+    clientSecret: "",
+    refreshToken: "",
+    folderName: "Readwiser Backups",
+    format: "both",
+    lastBackupAt: 0,
+    lastBackupError: "",
+    lastBackupFiles: []
+  };
+}
 function defaultSettings() {
   return {
     enabled: false,
@@ -31,7 +45,8 @@ function defaultSettings() {
       providerApiKey: "",
       webhookUrl: ""
     },
-    rules: [defaultRule("UTC")]
+    rules: [defaultRule("UTC")],
+    gdrive: defaultGdriveConfig()
   };
 }
 function sanitizeTimezone(tz) {
@@ -101,6 +116,28 @@ function normalizeSettings(incoming, existing) {
     }
     return normalized;
   });
+  const prevGdrive = { ...defaultGdriveConfig(), ...prev.gdrive ?? {} };
+  const rawGdrive = incoming.gdrive ?? {};
+  const gdriveFormat = rawGdrive.format === "both" || rawGdrive.format === "json" || rawGdrive.format === "markdown" ? rawGdrive.format : prevGdrive.format;
+  const mergeSecret = (incomingVal, existingVal) => {
+    if (typeof incomingVal !== "string") return existingVal;
+    const trimmed = incomingVal.trim();
+    if (trimmed === "__CLEAR__") return "";
+    if (trimmed.length > 0 && !trimmed.startsWith("\u2022\u2022\u2022\u2022")) return trimmed;
+    return existingVal;
+  };
+  const gdrive = {
+    enabled: typeof rawGdrive.enabled === "boolean" ? rawGdrive.enabled : prevGdrive.enabled,
+    autoBackupOnSync: typeof rawGdrive.autoBackupOnSync === "boolean" ? rawGdrive.autoBackupOnSync : prevGdrive.autoBackupOnSync,
+    clientId: typeof rawGdrive.clientId === "string" ? rawGdrive.clientId.trim() : prevGdrive.clientId,
+    clientSecret: mergeSecret(rawGdrive.clientSecret, prevGdrive.clientSecret),
+    refreshToken: mergeSecret(rawGdrive.refreshToken, prevGdrive.refreshToken),
+    folderName: typeof rawGdrive.folderName === "string" && rawGdrive.folderName.trim() ? rawGdrive.folderName.trim().slice(0, 120) : prevGdrive.folderName || "Readwiser Backups",
+    format: gdriveFormat,
+    lastBackupAt: prevGdrive.lastBackupAt,
+    lastBackupError: prevGdrive.lastBackupError,
+    lastBackupFiles: prevGdrive.lastBackupFiles
+  };
   return {
     enabled: typeof incoming.enabled === "boolean" ? incoming.enabled : prev.enabled,
     timezone: tz,
@@ -111,18 +148,27 @@ function normalizeSettings(incoming, existing) {
       providerApiKey,
       webhookUrl: typeof rawEmail.webhookUrl === "string" ? rawEmail.webhookUrl.trim() : prev.email.webhookUrl
     },
-    rules: rules.length > 0 ? rules : [defaultRule(tz)]
+    rules: rules.length > 0 ? rules : [defaultRule(tz)],
+    gdrive
   };
 }
 function maskSettingsForClient(settings) {
   const key = settings.email.providerApiKey;
   const masked = key ? `\u2022\u2022\u2022\u2022${key.slice(-4)}` : "";
+  const gd = { ...defaultGdriveConfig(), ...settings.gdrive ?? {} };
   return {
     ...settings,
     email: {
       ...settings.email,
       providerApiKey: masked,
       hasProviderApiKey: Boolean(key)
+    },
+    gdrive: {
+      ...gd,
+      clientSecret: gd.clientSecret ? `\u2022\u2022\u2022\u2022${gd.clientSecret.slice(-4)}` : "",
+      refreshToken: gd.refreshToken ? `\u2022\u2022\u2022\u2022${gd.refreshToken.slice(-4)}` : "",
+      hasClientSecret: Boolean(gd.clientSecret),
+      hasRefreshToken: Boolean(gd.refreshToken)
     }
   };
 }
@@ -564,6 +610,284 @@ async function dispatchEmail(env, providerCfg, recipients, email) {
   }
 }
 
+// src/gdrive.ts
+function escapeDriveQueryValue(value) {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+function groupHighlightsByBook(highlights) {
+  const byHash = /* @__PURE__ */ new Map();
+  for (const h of highlights) {
+    let group = byHash.get(h.bookHash);
+    if (!group) {
+      group = {
+        hash: h.bookHash,
+        title: h.bookTitle || "Untitled Book",
+        author: h.bookAuthor || "",
+        highlights: []
+      };
+      byHash.set(h.bookHash, group);
+    }
+    group.highlights.push(h);
+  }
+  const groups = Array.from(byHash.values()).sort((a, b) => a.title.localeCompare(b.title));
+  for (const g of groups) {
+    g.highlights.sort((a, b) => {
+      const pa = Number(a.page) || 0;
+      const pb = Number(b.page) || 0;
+      if (pa !== pb) return pa - pb;
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
+  }
+  return groups;
+}
+function buildJsonBackup(highlights, generatedAt = Date.now()) {
+  const books = groupHighlightsByBook(highlights);
+  const payload = {
+    source: "Readwiser",
+    version: 1,
+    generatedAt: new Date(generatedAt).toISOString(),
+    bookCount: books.length,
+    highlightCount: highlights.length,
+    books: books.map((b) => ({
+      hash: b.hash,
+      title: b.title,
+      author: b.author,
+      highlights: b.highlights.map((h) => ({
+        id: h.noteId,
+        type: h.type,
+        text: h.text,
+        note: h.note,
+        color: h.color,
+        style: h.style,
+        page: h.page,
+        cfi: h.cfi,
+        createdAt: h.createdAt,
+        updatedAt: h.updatedAt
+      }))
+    }))
+  };
+  return JSON.stringify(payload, null, 2);
+}
+function buildMarkdownBackup(highlights, generatedAt = Date.now()) {
+  const books = groupHighlightsByBook(highlights);
+  const lines = [
+    "# Readwiser Highlights Backup",
+    "",
+    `- **Generated:** ${new Date(generatedAt).toISOString()}`,
+    `- **Books:** ${books.length}`,
+    `- **Highlights:** ${highlights.length}`,
+    ""
+  ];
+  if (books.length === 0) {
+    lines.push("_No highlights synced yet._", "");
+    return lines.join("\n");
+  }
+  for (const b of books) {
+    lines.push(`## ${b.title}`);
+    if (b.author) {
+      lines.push(`*${b.author}*`);
+    }
+    lines.push("");
+    for (const h of b.highlights) {
+      if (h.text) {
+        const quoted = h.text.replace(/\r?\n/g, "\n> ");
+        lines.push(`> ${quoted}`);
+        lines.push("");
+      }
+      if (h.note) {
+        lines.push(`**Note:** ${h.note}`);
+        lines.push("");
+      }
+      const meta = [];
+      if (h.page > 0) meta.push(`p. ${h.page}`);
+      if (h.type) meta.push(h.type);
+      if (h.color) meta.push(h.color);
+      if (h.createdAt > 0) meta.push(new Date(h.createdAt).toISOString().slice(0, 10));
+      if (meta.length > 0) {
+        lines.push(`_${meta.join(" \xB7 ")}_`);
+        lines.push("");
+      }
+      lines.push("---", "");
+    }
+  }
+  return lines.join("\n");
+}
+function isGdriveConfigured(cfg) {
+  return Boolean(
+    cfg && cfg.clientId && cfg.clientId.trim() && cfg.clientSecret && cfg.clientSecret.trim() && cfg.refreshToken && cfg.refreshToken.trim()
+  );
+}
+async function refreshGoogleAccessToken(clientId, clientSecret, refreshToken) {
+  const form = new URLSearchParams({
+    client_id: clientId.trim(),
+    client_secret: clientSecret.trim(),
+    refresh_token: refreshToken.trim(),
+    grant_type: "refresh_token"
+  });
+  const resp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString()
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.access_token) {
+    const detail = data.error_description || data.error || `HTTP ${resp.status}`;
+    throw new Error(`Google OAuth token refresh failed: ${detail}`);
+  }
+  return data.access_token;
+}
+async function exchangeGoogleAuthCode(clientId, clientSecret, code, redirectUri = "https://developers.google.com/oauthplayground") {
+  const form = new URLSearchParams({
+    client_id: clientId.trim(),
+    client_secret: clientSecret.trim(),
+    code: code.trim(),
+    redirect_uri: redirectUri.trim(),
+    grant_type: "authorization_code"
+  });
+  const resp = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form.toString()
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.refresh_token) {
+    const detail = data.error_description || data.error || (resp.ok ? "Google did not return a refresh_token (add access_type=offline&prompt=consent)." : `HTTP ${resp.status}`);
+    throw new Error(`Google OAuth code exchange failed: ${detail}`);
+  }
+  return data.refresh_token;
+}
+async function driveJson(url, accessToken, init = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
+  const resp = await fetch(url, { ...init, headers });
+  const text = await resp.text();
+  if (!resp.ok) {
+    let detail = text || `HTTP ${resp.status}`;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed.error?.message) detail = parsed.error.message;
+    } catch {
+    }
+    throw new Error(`Google Drive API error (${resp.status}): ${detail}`);
+  }
+  return text ? JSON.parse(text) : {};
+}
+async function findOrCreateFolder(accessToken, folderName) {
+  const cleanName = folderName.trim() || "Readwiser Backups";
+  const q = `name = '${escapeDriveQueryValue(cleanName)}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+  const searchUrl = "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: "files(id,name)", pageSize: "5" }).toString();
+  const found = await driveJson(searchUrl, accessToken);
+  if (found.files && found.files.length > 0 && found.files[0].id) {
+    return found.files[0].id;
+  }
+  const created = await driveJson("https://www.googleapis.com/drive/v3/files", accessToken, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      name: cleanName,
+      mimeType: "application/vnd.google-apps.folder"
+    })
+  });
+  if (!created.id) {
+    throw new Error("Google Drive did not return a folder ID.");
+  }
+  return created.id;
+}
+function buildMultipartBody(metadata, contentMime, content) {
+  const boundary = "readwiser_drive_boundary_7f3a91c2";
+  const parts = [
+    `--${boundary}\r
+`,
+    "Content-Type: application/json; charset=UTF-8\r\n\r\n",
+    JSON.stringify(metadata),
+    `\r
+--${boundary}\r
+`,
+    `Content-Type: ${contentMime}; charset=UTF-8\r
+\r
+`,
+    content,
+    `\r
+--${boundary}--\r
+`
+  ];
+  return {
+    body: parts.join(""),
+    contentType: `multipart/related; boundary=${boundary}`
+  };
+}
+async function upsertDriveFile(accessToken, folderId, filename, mimeType, content) {
+  const q = `name = '${escapeDriveQueryValue(filename)}' and '${escapeDriveQueryValue(folderId)}' in parents and trashed = false`;
+  const searchUrl = "https://www.googleapis.com/drive/v3/files?" + new URLSearchParams({ q, fields: "files(id,name)", pageSize: "5" }).toString();
+  const found = await driveJson(searchUrl, accessToken);
+  const existingId = found.files && found.files.length > 0 ? found.files[0].id : "";
+  if (existingId) {
+    const mp2 = buildMultipartBody({ name: filename, mimeType }, mimeType, content);
+    const updated = await driveJson(
+      `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingId)}?uploadType=multipart`,
+      accessToken,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": mp2.contentType },
+        body: mp2.body
+      }
+    );
+    return updated.id || existingId;
+  }
+  const mp = buildMultipartBody({ name: filename, mimeType, parents: [folderId] }, mimeType, content);
+  const created = await driveJson(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+    accessToken,
+    {
+      method: "POST",
+      headers: { "Content-Type": mp.contentType },
+      body: mp.body
+    }
+  );
+  if (!created.id) {
+    throw new Error(`Google Drive did not return a file ID for ${filename}.`);
+  }
+  return created.id;
+}
+async function backupHighlightsToGoogleDrive(cfg, highlights, nowMs = Date.now()) {
+  if (!isGdriveConfigured(cfg)) {
+    throw new Error("Google Drive backup needs Client ID, Client Secret, and Refresh Token.");
+  }
+  const accessToken = await refreshGoogleAccessToken(cfg.clientId, cfg.clientSecret, cfg.refreshToken);
+  const folderName = (cfg.folderName || "Readwiser Backups").trim();
+  const folderId = await findOrCreateFolder(accessToken, folderName);
+  const files = [];
+  if (cfg.format === "both" || cfg.format === "json") {
+    await upsertDriveFile(
+      accessToken,
+      folderId,
+      "readwiser-highlights.json",
+      "application/json",
+      buildJsonBackup(highlights, nowMs)
+    );
+    files.push("readwiser-highlights.json");
+  }
+  if (cfg.format === "both" || cfg.format === "markdown") {
+    await upsertDriveFile(
+      accessToken,
+      folderId,
+      "readwiser-highlights.md",
+      "text/markdown",
+      buildMarkdownBackup(highlights, nowMs)
+    );
+    files.push("readwiser-highlights.md");
+  }
+  const bookCount = new Set(highlights.map((h) => h.bookHash)).size;
+  return {
+    folderId,
+    folderName,
+    files,
+    bookCount,
+    highlightCount: highlights.length,
+    backedUpAt: nowMs
+  };
+}
+
 // src/selector.ts
 var WEEKDAY_MAP = {
   Sun: 0,
@@ -838,15 +1162,50 @@ async function runRule(env, settings, rule, options = {}) {
     return { ok: false, status: "error", message: `Email failed: ${msg}`, sentCount: 0 };
   }
 }
+async function runGoogleDriveBackup(env) {
+  const settings = await loadSettings(env.DB);
+  const gd = { ...defaultGdriveConfig(), ...settings.gdrive ?? {} };
+  if (!isGdriveConfigured(gd)) {
+    return {
+      ok: false,
+      error: "Google Drive backup needs Client ID, Client Secret, and Refresh Token."
+    };
+  }
+  const highlights = await loadAllHighlights(env.DB);
+  try {
+    const res = await backupHighlightsToGoogleDrive(gd, highlights);
+    settings.gdrive = {
+      ...gd,
+      lastBackupAt: res.backedUpAt,
+      lastBackupError: "",
+      lastBackupFiles: res.files
+    };
+    await saveSettings(env.DB, settings);
+    return {
+      ok: true,
+      message: `Backed up ${res.highlightCount} highlight(s) across ${res.bookCount} book(s) to Google Drive/${res.folderName}.`,
+      folderName: res.folderName,
+      files: res.files,
+      bookCount: res.bookCount,
+      highlightCount: res.highlightCount,
+      backedUpAt: res.backedUpAt
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    settings.gdrive = { ...gd, lastBackupError: msg };
+    await saveSettings(env.DB, settings);
+    return { ok: false, error: msg };
+  }
+}
 var index_default = {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     if (path === "/" || path === "/health") {
-      return json({ ok: true, service: "readwiser-cloudflare", version: "2.0.0" });
+      return json({ ok: true, service: "readwiser-cloudflare", version: "2.2.0" });
     }
     const authErr = isAuthorized(request, env);
     if (authErr) return authErr;
@@ -854,6 +1213,16 @@ var index_default = {
       if (path === "/api/sync" && request.method === "POST") {
         const payload = await request.json();
         const result = await syncLibrary(env.DB, payload);
+        const settings = await loadSettings(env.DB);
+        if (settings.gdrive?.enabled && settings.gdrive.autoBackupOnSync && isGdriveConfigured(settings.gdrive)) {
+          const task = runGoogleDriveBackup(env).catch(() => {
+          });
+          if (ctx && typeof ctx.waitUntil === "function") {
+            ctx.waitUntil(task);
+          } else {
+            await task;
+          }
+        }
         return json({ ok: true, ...result });
       }
       if (path === "/api/settings" && request.method === "GET") {
@@ -891,7 +1260,17 @@ var index_default = {
           ),
           ...counts,
           rules: ruleStatus,
-          logs
+          logs,
+          gdrive: {
+            enabled: Boolean(settings.gdrive?.enabled),
+            autoBackupOnSync: Boolean(settings.gdrive?.autoBackupOnSync),
+            configured: isGdriveConfigured(settings.gdrive),
+            folderName: settings.gdrive?.folderName || "Readwiser Backups",
+            format: settings.gdrive?.format || "both",
+            lastBackupAt: settings.gdrive?.lastBackupAt || 0,
+            lastBackupError: settings.gdrive?.lastBackupError || "",
+            lastBackupFiles: settings.gdrive?.lastBackupFiles || []
+          }
         });
       }
       if (path === "/api/highlights" && request.method === "GET") {
@@ -944,6 +1323,43 @@ var index_default = {
           persistLastSent: !body.highlightIds?.length
         });
         return json(result, result.ok ? 200 : 400);
+      }
+      if (path === "/api/gdrive-backup" && request.method === "POST") {
+        const result = await runGoogleDriveBackup(env);
+        const latest = await loadSettings(env.DB);
+        return json({ ...result, settings: maskSettingsForClient(latest) }, result.ok ? 200 : 400);
+      }
+      if (path === "/api/gdrive-exchange" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        const settings = await loadSettings(env.DB);
+        const gd = { ...defaultGdriveConfig(), ...settings.gdrive ?? {} };
+        const clientId = (body.clientId || gd.clientId || "").trim();
+        const clientSecret = body.clientSecret && !body.clientSecret.startsWith("\u2022\u2022\u2022\u2022") ? body.clientSecret.trim() : gd.clientSecret;
+        const code = (body.code || "").trim();
+        if (!clientId || !clientSecret || !code) {
+          return json(
+            { ok: false, error: "Client ID, Client Secret, and Authorization Code are required." },
+            400
+          );
+        }
+        const refreshToken = await exchangeGoogleAuthCode(
+          clientId,
+          clientSecret,
+          code,
+          body.redirectUri || "https://developers.google.com/oauthplayground"
+        );
+        settings.gdrive = {
+          ...gd,
+          clientId,
+          clientSecret,
+          refreshToken
+        };
+        await saveSettings(env.DB, settings);
+        return json({
+          ok: true,
+          message: "Google OAuth refresh token saved to Cloudflare D1.",
+          settings: maskSettingsForClient(settings)
+        });
       }
       return json({ ok: false, error: `Not found: ${path}` }, 404);
     } catch (err) {

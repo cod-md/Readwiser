@@ -247,6 +247,14 @@ public final class ReadwiserBridge {
             return CloudflareClient.request(url, key, "POST", "/api/reset-cycle", args.toString()).asJsonObject();
         }
 
+        if ("cf_gdrive_backup".equals(method)) {
+            return CloudflareClient.request(url, key, "POST", "/api/gdrive-backup", "{}").asJsonObject();
+        }
+
+        if ("cf_gdrive_exchange".equals(method)) {
+            return CloudflareClient.request(url, key, "POST", "/api/gdrive-exchange", args.toString()).asJsonObject();
+        }
+
         return errorJson("Unknown bridge method: " + method);
     }
 
