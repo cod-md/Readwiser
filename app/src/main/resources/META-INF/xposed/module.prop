@@ -1,0 +1,10 @@
+id=com.codmd.readwiser
+name=Readwiser
+version=1.0.0
+versionCode=1
+author=cod-md
+description=Vector/LSPosed module for Readest that schedules and emails your selected book highlights.
+
+minApiVersion=101
+targetApiVersion=102
+staticScope=true
