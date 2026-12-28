@@ -10,8 +10,8 @@ android {
         applicationId = "com.codmd.readwiser"
         minSdk = 31
         targetSdk = 36
-        versionCode = 8
-        versionName = "2.2.0"
+        versionCode = 9
+        versionName = "2.3.0"
     }
 
     val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

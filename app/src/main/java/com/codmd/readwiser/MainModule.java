@@ -342,10 +342,20 @@ public class MainModule extends XposedModule {
     }
 
     private void triggerAutoSyncAsync(Context appCtx) {
-        if (!ReadestConfigStore.isConfigured(appCtx) || !ReadestConfigStore.isAutoSync(appCtx)) {
-            return;
+        if (ReadestConfigStore.isConfigured(appCtx) && ReadestConfigStore.isAutoSync(appCtx)) {
+            SYNC_EXEC.execute(() -> performSync(appCtx, false));
         }
-        SYNC_EXEC.execute(() -> performSync(appCtx, false));
+        if (ReadestConfigStore.isGdSyncEnabled(appCtx)
+                && ReadestConfigStore.isGdSyncAuto(appCtx)
+                && ReadestConfigStore.isGdConfigured(appCtx)) {
+            SYNC_EXEC.execute(() -> {
+                JSONObject res = GoogleDriveLibrarySync.sync(appCtx, false);
+                if (!res.optBoolean("skipped", false)) {
+                    log(res.optBoolean("ok", false) ? 4 : 5, Constants.TAG,
+                            "Google Drive sync: " + res.optString("message", res.optString("error", "")));
+                }
+            });
+        }
     }
 
     private JSONObject performSync(Context appCtx, boolean force) {

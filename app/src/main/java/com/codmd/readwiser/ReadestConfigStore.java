@@ -123,6 +123,133 @@ public final class ReadestConfigStore {
         return obj;
     }
 
+    // ---- Local Two-Way Google Drive Library Sync ----
+
+    public static boolean isGdSyncEnabled(Context context) {
+        return prefs(context).getBoolean(Constants.KEY_GD_SYNC_ENABLED, false);
+    }
+
+    public static boolean isGdSyncAuto(Context context) {
+        return prefs(context).getBoolean(Constants.KEY_GD_SYNC_AUTO, true);
+    }
+
+    public static boolean isGdSyncBooks(Context context) {
+        return prefs(context).getBoolean(Constants.KEY_GD_SYNC_BOOKS, true);
+    }
+
+    public static String getGdSyncFolder(Context context) {
+        String f = prefs(context).getString(Constants.KEY_GD_SYNC_FOLDER, "Readwiser Sync");
+        f = f == null ? "" : f.trim();
+        return f.isEmpty() ? "Readwiser Sync" : f;
+    }
+
+    public static String getGdClientId(Context context) {
+        String v = prefs(context).getString(Constants.KEY_GD_CLIENT_ID, "");
+        return v == null ? "" : v.trim();
+    }
+
+    public static String getGdClientSecret(Context context) {
+        String v = prefs(context).getString(Constants.KEY_GD_CLIENT_SECRET, "");
+        return v == null ? "" : v.trim();
+    }
+
+    public static String getGdRefreshToken(Context context) {
+        String v = prefs(context).getString(Constants.KEY_GD_REFRESH_TOKEN, "");
+        return v == null ? "" : v.trim();
+    }
+
+    public static boolean isGdConfigured(Context context) {
+        return !getGdClientId(context).isEmpty()
+                && !getGdClientSecret(context).isEmpty()
+                && !getGdRefreshToken(context).isEmpty();
+    }
+
+    public static long getGdLastSyncTime(Context context) {
+        return prefs(context).getLong(Constants.KEY_GD_LAST_SYNC_TIME, 0L);
+    }
+
+    public static String getGdLastSyncStatus(Context context) {
+        return prefs(context).getString(Constants.KEY_GD_LAST_SYNC_STATUS, "Not synced yet");
+    }
+
+    public static boolean isGdLastSyncOk(Context context) {
+        return prefs(context).getBoolean(Constants.KEY_GD_LAST_SYNC_OK, false);
+    }
+
+    public static void saveGdSyncConfig(
+            Context context,
+            boolean enabled,
+            boolean autoSync,
+            boolean syncBooks,
+            String folderName,
+            String clientId,
+            String clientSecret,
+            String refreshToken
+    ) {
+        SharedPreferences.Editor ed = prefs(context).edit();
+        ed.putBoolean(Constants.KEY_GD_SYNC_ENABLED, enabled);
+        ed.putBoolean(Constants.KEY_GD_SYNC_AUTO, autoSync);
+        ed.putBoolean(Constants.KEY_GD_SYNC_BOOKS, syncBooks);
+        String cleanFolder = folderName == null ? "" : folderName.trim();
+        ed.putString(Constants.KEY_GD_SYNC_FOLDER, cleanFolder.isEmpty() ? "Readwiser Sync" : cleanFolder);
+        if (clientId != null) {
+            ed.putString(Constants.KEY_GD_CLIENT_ID, clientId.trim());
+        }
+        applySecret(ed, Constants.KEY_GD_CLIENT_SECRET, clientSecret);
+        applySecret(ed, Constants.KEY_GD_REFRESH_TOKEN, refreshToken);
+        ed.apply();
+    }
+
+    public static void saveGdRefreshToken(Context context, String refreshToken) {
+        if (refreshToken == null || refreshToken.trim().isEmpty()) return;
+        prefs(context).edit()
+                .putString(Constants.KEY_GD_REFRESH_TOKEN, refreshToken.trim())
+                .apply();
+    }
+
+    public static void saveGdSyncResult(Context context, boolean ok, String status, long timeMs) {
+        prefs(context).edit()
+                .putBoolean(Constants.KEY_GD_LAST_SYNC_OK, ok)
+                .putString(Constants.KEY_GD_LAST_SYNC_STATUS, status == null ? "" : status)
+                .putLong(Constants.KEY_GD_LAST_SYNC_TIME, timeMs)
+                .apply();
+    }
+
+    private static void applySecret(SharedPreferences.Editor ed, String key, String raw) {
+        if (raw == null) return;
+        String trimmed = raw.trim();
+        if ("__CLEAR__".equals(trimmed)) {
+            ed.putString(key, "");
+        } else if (!trimmed.isEmpty() && !trimmed.startsWith("••••")) {
+            ed.putString(key, trimmed);
+        }
+    }
+
+    private static String mask(String val) {
+        if (val == null || val.isEmpty()) return "";
+        return "••••" + val.substring(Math.max(0, val.length() - 4));
+    }
+
+    public static JSONObject buildGdSyncConfigJson(Context context) throws JSONException {
+        JSONObject obj = new JSONObject();
+        String secret = getGdClientSecret(context);
+        String refresh = getGdRefreshToken(context);
+        obj.put("enabled", isGdSyncEnabled(context));
+        obj.put("autoSync", isGdSyncAuto(context));
+        obj.put("syncBooks", isGdSyncBooks(context));
+        obj.put("folderName", getGdSyncFolder(context));
+        obj.put("clientId", getGdClientId(context));
+        obj.put("hasClientSecret", !secret.isEmpty());
+        obj.put("clientSecretMasked", mask(secret));
+        obj.put("hasRefreshToken", !refresh.isEmpty());
+        obj.put("refreshTokenMasked", mask(refresh));
+        obj.put("configured", isGdConfigured(context));
+        obj.put("lastSyncTime", getGdLastSyncTime(context));
+        obj.put("lastSyncStatus", getGdLastSyncStatus(context));
+        obj.put("lastSyncOk", isGdLastSyncOk(context));
+        return obj;
+    }
+
     public static String normalizeBaseUrl(String raw) {
         if (raw == null) return "";
         String url = raw.trim();

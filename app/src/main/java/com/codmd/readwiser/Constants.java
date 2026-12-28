@@ -18,6 +18,18 @@ public final class Constants {
     public static final String KEY_LAST_SYNC_OK = "last_sync_ok";
     public static final String KEY_CACHED_CLOUD_SETTINGS = "cached_cloud_settings";
 
+    // Local Android two-way Google Drive library sync (user's own OAuth credentials)
+    public static final String KEY_GD_SYNC_ENABLED = "gd_sync_enabled";
+    public static final String KEY_GD_SYNC_AUTO = "gd_sync_auto";
+    public static final String KEY_GD_SYNC_BOOKS = "gd_sync_books";
+    public static final String KEY_GD_SYNC_FOLDER = "gd_sync_folder";
+    public static final String KEY_GD_CLIENT_ID = "gd_client_id";
+    public static final String KEY_GD_CLIENT_SECRET = "gd_client_secret";
+    public static final String KEY_GD_REFRESH_TOKEN = "gd_refresh_token";
+    public static final String KEY_GD_LAST_SYNC_TIME = "gd_last_sync_time";
+    public static final String KEY_GD_LAST_SYNC_STATUS = "gd_last_sync_status";
+    public static final String KEY_GD_LAST_SYNC_OK = "gd_last_sync_ok";
+
     public static final String JS_BRIDGE_NAME = "ReadwiserNative";
     public static final String UI_RESOURCE_PATH = "readwiser_ui.js";
 

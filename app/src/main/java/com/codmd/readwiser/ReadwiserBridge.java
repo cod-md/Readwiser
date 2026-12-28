@@ -135,6 +135,7 @@ public final class ReadwiserBridge {
             JSONObject out = new JSONObject();
             out.put("ok", true);
             out.put("local", ReadestConfigStore.buildLocalConfigJson(appContext));
+            out.put("gdSync", ReadestConfigStore.buildGdSyncConfigJson(appContext));
 
             HighlightModels.LibrarySnapshot snap = ReadestLibraryReader.readLibrary(appContext);
             JSONObject lib = new JSONObject();
@@ -203,6 +204,69 @@ public final class ReadwiserBridge {
         if ("cf_auto_setup".equals(method)) {
             CloudflareProvisioner.SetupRequest req = new CloudflareProvisioner.SetupRequest(args);
             return CloudflareProvisioner.provision(appContext, req, syncTrigger);
+        }
+
+        // Local Android two-way Google Drive library sync (works with or without Cloudflare)
+        if ("gd_save_config".equals(method)) {
+            ReadestConfigStore.saveGdSyncConfig(
+                    appContext,
+                    args.optBoolean("enabled", ReadestConfigStore.isGdSyncEnabled(appContext)),
+                    args.optBoolean("autoSync", ReadestConfigStore.isGdSyncAuto(appContext)),
+                    args.optBoolean("syncBooks", ReadestConfigStore.isGdSyncBooks(appContext)),
+                    args.optString("folderName", ReadestConfigStore.getGdSyncFolder(appContext)),
+                    args.has("clientId") ? args.optString("clientId", "") : null,
+                    args.has("clientSecret") ? args.optString("clientSecret", "") : null,
+                    args.has("refreshToken") ? args.optString("refreshToken", "") : null
+            );
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("gdSync", ReadestConfigStore.buildGdSyncConfigJson(appContext));
+            return out;
+        }
+
+        if ("gd_exchange_code".equals(method)) {
+            String clientId = args.optString("clientId", ReadestConfigStore.getGdClientId(appContext)).trim();
+            String rawSecret = args.optString("clientSecret", "").trim();
+            String clientSecret = (!rawSecret.isEmpty() && !rawSecret.startsWith("••••"))
+                    ? rawSecret : ReadestConfigStore.getGdClientSecret(appContext);
+            String code = args.optString("code", "").trim();
+            String redirectUri = args.optString("redirectUri", "https://developers.google.com/oauthplayground").trim();
+            if (clientId.isEmpty() || clientSecret.isEmpty() || code.isEmpty()) {
+                return errorJson("Client ID, Client Secret, and Authorization Code are required.");
+            }
+            String refreshToken = GoogleDriveLibrarySync.exchangeAuthCode(clientId, clientSecret, code, redirectUri);
+            ReadestConfigStore.saveGdSyncConfig(
+                    appContext,
+                    ReadestConfigStore.isGdSyncEnabled(appContext),
+                    ReadestConfigStore.isGdSyncAuto(appContext),
+                    ReadestConfigStore.isGdSyncBooks(appContext),
+                    ReadestConfigStore.getGdSyncFolder(appContext),
+                    clientId,
+                    clientSecret,
+                    refreshToken
+            );
+            JSONObject out = new JSONObject();
+            out.put("ok", true);
+            out.put("message", "Google OAuth refresh token saved on Android.");
+            out.put("gdSync", ReadestConfigStore.buildGdSyncConfigJson(appContext));
+            return out;
+        }
+
+        if ("gd_sync_now".equals(method)) {
+            return GoogleDriveLibrarySync.sync(appContext, true);
+        }
+
+        if ("reload_readest".equals(method)) {
+            WebView wv = webViewRef.get();
+            if (wv != null) {
+                getMainHandler().post(() -> {
+                    try {
+                        wv.reload();
+                    } catch (Throwable ignored) {
+                    }
+                });
+            }
+            return new JSONObject().put("ok", true);
         }
 
         // All Cloudflare proxy calls below require workerUrl + apiKey

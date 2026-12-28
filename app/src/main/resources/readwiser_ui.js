@@ -37,7 +37,7 @@
         delete pending[id];
         resolve({ ok: false, error: String(e) });
       }
-      var timeoutMs = method === 'cf_auto_setup' ? 120000 : 30000;
+      var timeoutMs = method === 'gd_sync_now' ? 180000 : (method === 'cf_auto_setup' ? 120000 : 30000);
       setTimeout(function () {
         if (pending[id]) {
           delete pending[id];
@@ -316,6 +316,7 @@
     var res = await callNative('get_state', {});
     if (res && res.ok) {
       state.local = res.local || state.local;
+      if (res.gdSync) state.gdSync = res.gdSync;
       state.librarySummary = res.library || state.librarySummary;
       if (res.cachedCloudSettings && res.cachedCloudSettings.rules) {
         state.cloud = res.cachedCloudSettings;
@@ -631,6 +632,27 @@
     );
   }
 
+  function ensureLocalGdState() {
+    if (!state.gdSync || typeof state.gdSync !== 'object') {
+      state.gdSync = {
+        enabled: false,
+        autoSync: true,
+        syncBooks: true,
+        folderName: 'Readwiser Sync',
+        clientId: '',
+        hasClientSecret: false,
+        clientSecretMasked: '',
+        hasRefreshToken: false,
+        refreshTokenMasked: '',
+        configured: false,
+        lastSyncTime: 0,
+        lastSyncStatus: 'Not synced yet',
+        lastSyncOk: false,
+      };
+    }
+    return state.gdSync;
+  }
+
   function ensureGdriveState() {
     if (!state.cloud) state.cloud = {};
     if (!state.cloud.gdrive || typeof state.cloud.gdrive !== 'object') {
@@ -653,62 +675,78 @@
   }
 
   function renderDriveTab() {
+    var lgs = ensureLocalGdState();
     var gd = ensureGdriveState();
-    var ready = Boolean(gd.clientId && gd.hasClientSecret && gd.hasRefreshToken);
-    var statusText = ready
-      ? (gd.lastBackupAt ? ('Last backup: ' + fmtTime(gd.lastBackupAt) + ((gd.lastBackupFiles && gd.lastBackupFiles.length) ? (' (' + gd.lastBackupFiles.join(', ') + ')') : '')) : 'Credentials saved — ready to back up')
-      : 'Enter your own Google OAuth credentials below to enable independent backups.';
+    var cfReady = Boolean(gd.clientId && gd.hasClientSecret && gd.hasRefreshToken);
+    var cfStatusText = cfReady
+      ? (gd.lastBackupAt ? ('Last export: ' + fmtTime(gd.lastBackupAt) + ((gd.lastBackupFiles && gd.lastBackupFiles.length) ? (' (' + gd.lastBackupFiles.join(', ') + ')') : '')) : 'Credentials saved — ready to export')
+      : 'Optional: export JSON/Markdown highlight snapshots via your Cloudflare Worker.';
 
     return (
       '<div class="rw-card">' +
-      '<h3>Google Drive Highlight Backup <span class="rw-muted" style="font-size:12px;font-weight:600;">' + (ready ? 'Ready' : 'Setup needed') + '</span></h3>' +
-      '<div class="rw-muted" style="margin-bottom:8px;">Readwiser’s own independent backup (JSON + Markdown) stored in your Google Drive via your Cloudflare Worker using <strong>your own</strong> Google Cloud OAuth credentials. Separate from Readest’s built-in sync.</div>' +
-      '<label class="rw-toggle"><span>Enable Google Drive backup</span><input id="rw-gd-enabled" type="checkbox"' + (gd.enabled ? ' checked' : '') + '/></label>' +
-      '<label class="rw-toggle"><span>Auto-backup after every sync to Cloudflare</span><input id="rw-gd-auto" type="checkbox"' + (gd.autoBackupOnSync !== false ? ' checked' : '') + '/></label>' +
+      '<h3>Two-Way Library Sync <span class="rw-muted" style="font-size:12px;font-weight:600;">' + (lgs.configured ? (lgs.enabled ? 'Enabled' : 'Ready') : 'Setup needed') + '</span></h3>' +
+      '<div class="rw-muted" style="margin-bottom:8px;">Readwiser’s own independent <strong>two-way Google Drive sync</strong> for Android using <strong>your own</strong> Google OAuth credentials (<code>drive.file</code> scope). Syncs <code>library.json</code>, reading progress, union-merged highlights/notes/bookmarks (<code>config.json</code>), covers, and optionally full book files (resumable upload for files &gt; 5 MB). <em>Android ↔ Google Drive only — Readest on iPad continues using Readest Cloud.</em></div>' +
+      '<label class="rw-toggle"><span>Enable two-way Google Drive sync</span><input id="rw-lgs-enabled" type="checkbox"' + (lgs.enabled ? ' checked' : '') + '/></label>' +
+      '<label class="rw-toggle"><span>Auto-sync when Readest opens / pauses</span><input id="rw-lgs-auto" type="checkbox"' + (lgs.autoSync !== false ? ' checked' : '') + '/></label>' +
+      '<label class="rw-toggle"><span>Sync full book files (.epub / .pdf / etc.)</span><input id="rw-lgs-books" type="checkbox"' + (lgs.syncBooks !== false ? ' checked' : '') + '/></label>' +
+      '<label class="rw-label">Google Drive root folder name</label>' +
+      '<input id="rw-lgs-folder" class="rw-input" placeholder="Readwiser Sync" value="' + esc(lgs.folderName || 'Readwiser Sync') + '"/>' +
+      '<label class="rw-label">Your Google OAuth Client ID</label>' +
+      '<input id="rw-lgs-client-id" class="rw-input" placeholder="123456-abc.apps.googleusercontent.com" value="' + esc(lgs.clientId || '') + '"/>' +
+      '<label class="rw-label">Your Google OAuth Client Secret</label>' +
+      '<input id="rw-lgs-client-secret" class="rw-input" type="password" placeholder="' + esc(lgs.hasClientSecret ? ('Saved (' + lgs.clientSecretMasked + ') — leave blank to keep') : 'GOCSPX-...') + '"/>' +
+      '<label class="rw-label">Refresh Token</label>' +
+      '<input id="rw-lgs-refresh-token" class="rw-input" type="password" placeholder="' + esc(lgs.hasRefreshToken ? ('Saved (' + lgs.refreshTokenMasked + ') — leave blank to keep') : '1//0g...') + '"/>' +
+      '<div class="rw-muted" style="margin-top:8px;">Last sync: ' + esc(fmtTime(lgs.lastSyncTime)) + ' — <span style="color:' + (lgs.lastSyncTime ? (lgs.lastSyncOk ? 'var(--rw-ok)' : 'var(--rw-err)') : 'var(--rw-muted)') + ';">' + esc(lgs.lastSyncStatus || 'Not synced yet') + '</span></div>' +
+      '<div class="rw-btn-row">' +
+      '<button id="rw-lgs-save" class="rw-btn rw-btn-primary">Save Sync Settings</button>' +
+      '<button id="rw-lgs-sync-now" class="rw-btn">Sync Library Now</button>' +
+      '<button id="rw-lgs-reload" class="rw-btn">Reload Readest</button>' +
+      '<button id="rw-lgs-clear" class="rw-btn">Clear Secrets</button>' +
+      '</div>' +
+      '<details style="margin-top:10px;"><summary class="rw-label" style="cursor:pointer;margin:0;">Optional: exchange a one-time OAuth code for a Refresh Token</summary>' +
+      '<label class="rw-label">Authorization Code</label>' +
+      '<input id="rw-lgs-auth-code" class="rw-input" placeholder="4/0A..."/>' +
+      '<label class="rw-label">Redirect URI</label>' +
+      '<input id="rw-lgs-redirect-uri" class="rw-input" value="https://developers.google.com/oauthplayground"/>' +
+      '<div class="rw-btn-row"><button id="rw-lgs-exchange" class="rw-btn">Exchange Code &amp; Save Token</button></div>' +
+      '</details></div>' +
+
+      '<div class="rw-card">' +
+      '<h3>Quick Setup (Free, Works Without Cloudflare)</h3>' +
+      '<ol class="rw-muted" style="margin:4px 0 0 18px;padding:0;line-height:1.55;font-size:12px;">' +
+      '<li>Create a project in <strong>console.cloud.google.com</strong> and enable the <strong>Google Drive API</strong>.</li>' +
+      '<li>Create an <strong>OAuth Client ID (Web application)</strong> with redirect URI <code>https://developers.google.com/oauthplayground</code>.</li>' +
+      '<li>Open <strong>developers.google.com/oauthplayground</strong> → gear icon → check <em>Use your own OAuth credentials</em>, paste Client ID &amp; Secret.</li>' +
+      '<li>Authorize scope <code>https://www.googleapis.com/auth/drive.file</code>, get a <strong>Refresh token</strong>, paste all 3 values above, and tap <strong>Save Sync Settings</strong> → <strong>Sync Library Now</strong>.</li>' +
+      '</ol></div>' +
+
+      '<details class="rw-card"><summary style="cursor:pointer;font-size:14px;font-weight:700;color:var(--rw-fg,#111);">Cloudflare Highlight Export (JSON / Markdown)</summary>' +
+      '<div style="margin-top:10px;">' +
+      '<div class="rw-muted" style="margin-bottom:8px;">' + esc(cfStatusText) + '</div>' +
+      '<label class="rw-toggle"><span>Enable Cloudflare-side Drive export</span><input id="rw-gd-enabled" type="checkbox"' + (gd.enabled ? ' checked' : '') + '/></label>' +
+      '<label class="rw-toggle"><span>Auto-export after every Cloudflare sync</span><input id="rw-gd-auto" type="checkbox"' + (gd.autoBackupOnSync !== false ? ' checked' : '') + '/></label>' +
       '<div class="rw-row" style="margin-top:6px;">' +
-      '<div><label class="rw-label">Drive folder name</label><input id="rw-gd-folder" class="rw-input" placeholder="Readwiser Backups" value="' + esc(gd.folderName || 'Readwiser Backups') + '"/></div>' +
-      '<div><label class="rw-label">Backup format</label>' +
+      '<div><label class="rw-label">Export folder name</label><input id="rw-gd-folder" class="rw-input" placeholder="Readwiser Backups" value="' + esc(gd.folderName || 'Readwiser Backups') + '"/></div>' +
+      '<div><label class="rw-label">Format</label>' +
       '<select id="rw-gd-format" class="rw-input">' +
       '<option value="both"' + (gd.format === 'both' || !gd.format ? ' selected' : '') + '>JSON + Markdown</option>' +
       '<option value="markdown"' + (gd.format === 'markdown' ? ' selected' : '') + '>Markdown only (.md)</option>' +
       '<option value="json"' + (gd.format === 'json' ? ' selected' : '') + '>JSON only (.json)</option>' +
       '</select></div>' +
       '</div>' +
-      '<div class="rw-muted" style="margin-top:8px;">' + esc(statusText) + '</div>' +
-      (gd.lastBackupError ? '<div style="color:var(--rw-err);font-size:12px;margin-top:4px;">Last error: ' + esc(gd.lastBackupError) + '</div>' : '') +
-      '<div class="rw-btn-row">' +
-      '<button id="rw-gd-save" class="rw-btn rw-btn-primary">Save Drive Settings</button>' +
-      '<button id="rw-gd-backup-now" class="rw-btn">Backup to Drive Now</button>' +
-      '</div></div>' +
-
-      '<div class="rw-card">' +
-      '<h3>Your Google Cloud OAuth Credentials</h3>' +
       '<label class="rw-label">OAuth Client ID</label>' +
       '<input id="rw-gd-client-id" class="rw-input" placeholder="123456-abc.apps.googleusercontent.com" value="' + esc(gd.clientId || '') + '"/>' +
       '<label class="rw-label">OAuth Client Secret</label>' +
       '<input id="rw-gd-client-secret" class="rw-input" type="password" placeholder="' + esc(gd.hasClientSecret ? ('Saved (' + gd.clientSecret + ') — leave blank to keep') : 'GOCSPX-...') + '"/>' +
       '<label class="rw-label">Refresh Token</label>' +
       '<input id="rw-gd-refresh-token" class="rw-input" type="password" placeholder="' + esc(gd.hasRefreshToken ? ('Saved (' + gd.refreshToken + ') — leave blank to keep') : '1//0g...') + '"/>' +
+      (gd.lastBackupError ? '<div style="color:var(--rw-err);font-size:12px;margin-top:4px;">Last error: ' + esc(gd.lastBackupError) + '</div>' : '') +
       '<div class="rw-btn-row">' +
-      '<button id="rw-gd-clear-secrets" class="rw-btn">Clear Saved Secrets</button>' +
-      '</div>' +
-      '<details style="margin-top:10px;"><summary class="rw-label" style="cursor:pointer;margin:0;">Optional: exchange a one-time OAuth code for a Refresh Token</summary>' +
-      '<label class="rw-label">Authorization Code</label>' +
-      '<input id="rw-gd-auth-code" class="rw-input" placeholder="4/0A..."/>' +
-      '<label class="rw-label">Redirect URI</label>' +
-      '<input id="rw-gd-redirect-uri" class="rw-input" value="https://developers.google.com/oauthplayground"/>' +
-      '<div class="rw-btn-row"><button id="rw-gd-exchange" class="rw-btn">Exchange Code &amp; Save Token</button></div>' +
-      '</details></div>' +
-
-      '<div class="rw-card">' +
-      '<h3>Quick Setup (Free, 2 Minutes)</h3>' +
-      '<ol class="rw-muted" style="margin:4px 0 0 18px;padding:0;line-height:1.55;font-size:12px;">' +
-      '<li>Create a project in <strong>console.cloud.google.com</strong> and enable the <strong>Google Drive API</strong>.</li>' +
-      '<li>Create an <strong>OAuth Client ID (Web application)</strong> with redirect URI <code>https://developers.google.com/oauthplayground</code>.</li>' +
-      '<li>Open <strong>developers.google.com/oauthplayground</strong> → gear icon → check <em>Use your own OAuth credentials</em>, paste Client ID &amp; Secret.</li>' +
-      '<li>Authorize scope <code>https://www.googleapis.com/auth/drive.file</code>, exchange the code for a <strong>Refresh token</strong>, and paste all 3 values above.</li>' +
-      '<li>If you previously deployed your Worker before v2.2.0, tap <strong>Auto-Setup Everything on Cloudflare</strong> once in the Cloudflare tab (keeps your existing D1 database &amp; rules).</li>' +
-      '</ol></div>'
+      '<button id="rw-gd-save" class="rw-btn">Save Export Settings</button>' +
+      '<button id="rw-gd-backup-now" class="rw-btn">Export Now</button>' +
+      '<button id="rw-gd-clear-secrets" class="rw-btn">Clear Secrets</button>' +
+      '</div></div></details>'
     );
   }
 
@@ -760,7 +798,13 @@
         : '<div class="rw-muted">Not loaded yet.</div>') +
       '<div style="margin-top:8px;">' + rulesHtml + '</div></div>' +
 
-      '<div class="rw-card"><h3>Google Drive Highlight Backup</h3>' + driveHtml + '</div>' +
+      '<div class="rw-card"><h3>Google Drive (Two-Way Sync &amp; Export)</h3>' +
+      (function () {
+        var lgs = ensureLocalGdState();
+        return '<div style="margin-bottom:6px;">Android two-way sync: <strong>' + (lgs.enabled ? (lgs.configured ? 'ENABLED' : 'NEEDS CREDENTIALS') : 'OFF') + '</strong> · Folder: <code>' + esc(lgs.folderName || 'Readwiser Sync') + '</code>' +
+          '<div class="rw-muted" style="margin-top:2px;">Last sync: ' + esc(fmtTime(lgs.lastSyncTime)) + ' — ' + esc(lgs.lastSyncStatus || 'Not synced yet') + '</div></div>';
+      })() +
+      driveHtml + '</div>' +
 
       '<div class="rw-card"><h3>Recent Email Deliveries</h3>' + logsHtml + '</div>'
     );
@@ -794,13 +838,50 @@
   }
 
   function snapshotDriveInputs() {
-    var gd = ensureGdriveState();
+    var lgs = ensureLocalGdState();
     var el;
+    if ((el = document.getElementById('rw-lgs-enabled'))) lgs.enabled = el.checked;
+    if ((el = document.getElementById('rw-lgs-auto'))) lgs.autoSync = el.checked;
+    if ((el = document.getElementById('rw-lgs-books'))) lgs.syncBooks = el.checked;
+    if ((el = document.getElementById('rw-lgs-folder'))) lgs.folderName = el.value.trim() || 'Readwiser Sync';
+    if ((el = document.getElementById('rw-lgs-client-id'))) lgs.clientId = el.value.trim();
+
+    var gd = ensureGdriveState();
     if ((el = document.getElementById('rw-gd-enabled'))) gd.enabled = el.checked;
     if ((el = document.getElementById('rw-gd-auto'))) gd.autoBackupOnSync = el.checked;
     if ((el = document.getElementById('rw-gd-folder'))) gd.folderName = el.value.trim() || 'Readwiser Backups';
     if ((el = document.getElementById('rw-gd-format'))) gd.format = el.value || 'both';
     if ((el = document.getElementById('rw-gd-client-id'))) gd.clientId = el.value.trim();
+  }
+
+  async function saveLocalGdConfig(clearSecrets) {
+    snapshotDriveInputs();
+    var lgs = ensureLocalGdState();
+    var secEl = document.getElementById('rw-lgs-client-secret');
+    var rtEl = document.getElementById('rw-lgs-refresh-token');
+    var args = {
+      enabled: Boolean(lgs.enabled),
+      autoSync: lgs.autoSync !== false,
+      syncBooks: lgs.syncBooks !== false,
+      folderName: lgs.folderName || 'Readwiser Sync',
+      clientId: lgs.clientId || '',
+    };
+    if (clearSecrets) {
+      args.clientSecret = '__CLEAR__';
+      args.refreshToken = '__CLEAR__';
+    } else {
+      if (secEl && secEl.value.trim()) args.clientSecret = secEl.value.trim();
+      if (rtEl && rtEl.value.trim()) args.refreshToken = rtEl.value.trim();
+    }
+    var res = await callNative('gd_save_config', args);
+    if (res && res.ok && res.gdSync) {
+      state.gdSync = res.gdSync;
+      setBanner('ok', clearSecrets ? 'Cleared local Google Drive secrets.' : 'Saved two-way Google Drive sync settings on Android.');
+      renderModal();
+      return true;
+    }
+    setBanner('err', (res && res.error) || 'Failed saving Google Drive sync settings.');
+    return false;
   }
 
   async function saveCloudSettings(clearProviderKey) {
@@ -893,7 +974,7 @@
       '<button class="rw-tab' + (state.tab === 'cloudflare' ? ' active' : '') + '" data-rw-tab="cloudflare">Cloudflare</button>' +
       '<button class="rw-tab' + (state.tab === 'rules' ? ' active' : '') + '" data-rw-tab="rules">Rules &amp; Emails</button>' +
       '<button class="rw-tab' + (state.tab === 'highlights' ? ' active' : '') + '" data-rw-tab="highlights">Highlights</button>' +
-      '<button class="rw-tab' + (state.tab === 'gdrive' ? ' active' : '') + '" data-rw-tab="gdrive">Drive Backup</button>' +
+      '<button class="rw-tab' + (state.tab === 'gdrive' ? ' active' : '') + '" data-rw-tab="gdrive">Google Drive</button>' +
       '<button class="rw-tab' + (state.tab === 'status' ? ' active' : '') + '" data-rw-tab="status">Status</button>' +
       '</div>' +
       '<div id="rw-body">' + bannerHtml + bodyHtml + '</div>' +
@@ -1195,47 +1276,68 @@
       renderModal();
     });
 
-    // Google Drive Backup tab
-    bind('rw-gd-save', function () { saveDriveSettings(false); });
-    bind('rw-gd-clear-secrets', function () { saveDriveSettings(true); });
-    bind('rw-gd-exchange', async function () {
+    // Google Drive tab: Two-Way Library Sync (Android <-> Google Drive)
+    bind('rw-lgs-save', function () { saveLocalGdConfig(false); });
+    bind('rw-lgs-clear', function () { saveLocalGdConfig(true); });
+    bind('rw-lgs-reload', async function () {
+      await callNative('reload_readest', {});
+    });
+    bind('rw-lgs-exchange', async function () {
       snapshotDriveInputs();
-      var gd = ensureGdriveState();
-      var secEl = document.getElementById('rw-gd-client-secret');
-      var codeEl = document.getElementById('rw-gd-auth-code');
-      var redirEl = document.getElementById('rw-gd-redirect-uri');
-      var clientSecret = (secEl && secEl.value.trim()) ? secEl.value.trim() : (gd.hasClientSecret ? gd.clientSecret : '');
+      var lgs = ensureLocalGdState();
+      var secEl = document.getElementById('rw-lgs-client-secret');
+      var codeEl = document.getElementById('rw-lgs-auth-code');
+      var redirEl = document.getElementById('rw-lgs-redirect-uri');
+      var clientSecret = (secEl && secEl.value.trim()) ? secEl.value.trim() : '';
       var code = codeEl ? codeEl.value.trim() : '';
-      if (!gd.clientId || !clientSecret || !code) {
+      if (!lgs.clientId || (!clientSecret && !lgs.hasClientSecret) || !code) {
         return setBanner('err', 'Fill in Client ID, Client Secret, and Authorization Code first.');
       }
       setBanner('', 'Exchanging authorization code for Google refresh token…');
-      var res = await callNative('cf_gdrive_exchange', {
-        clientId: gd.clientId,
+      var res = await callNative('gd_exchange_code', {
+        clientId: lgs.clientId,
         clientSecret: clientSecret,
         code: code,
         redirectUri: (redirEl && redirEl.value.trim()) || 'https://developers.google.com/oauthplayground',
       });
       if (res && res.ok) {
-        if (res.settings) state.cloud = res.settings;
-        setBanner('ok', res.message || 'Refresh token saved!');
+        if (res.gdSync) state.gdSync = res.gdSync;
+        setBanner('ok', res.message || 'Refresh token saved on Android!');
         renderModal();
       } else {
         setBanner('err', (res && res.error) || 'Code exchange failed.');
       }
     });
+    bind('rw-lgs-sync-now', async function () {
+      var saved = await saveLocalGdConfig(false);
+      if (!saved) return;
+      setBanner('', 'Running two-way Google Drive sync (library, progress, highlights, covers/books)…');
+      var res = await callNative('gd_sync_now', {});
+      if (res && res.gdSync) state.gdSync = res.gdSync;
+      if (res && res.ok) {
+        setBanner('ok', res.message || 'Two-way Google Drive sync complete!');
+        renderModal();
+      } else {
+        setBanner('err', (res && res.error) || 'Two-way Google Drive sync failed.');
+        renderModal();
+      }
+    });
+
+    // Google Drive tab: Cloudflare Highlight Export (JSON + Markdown)
+    bind('rw-gd-save', function () { saveDriveSettings(false); });
+    bind('rw-gd-clear-secrets', function () { saveDriveSettings(true); });
     bind('rw-gd-backup-now', async function () {
       var saved = await saveDriveSettings(false);
       if (!saved) return;
-      setBanner('', 'Uploading JSON/Markdown highlight backup to Google Drive…');
+      setBanner('', 'Exporting JSON/Markdown highlights via Cloudflare Worker…');
       var res = await callNative('cf_gdrive_backup', {});
       if (res && res.settings) state.cloud = res.settings;
       if (res && res.ok) {
-        setBanner('ok', res.message || 'Backed up to Google Drive!');
+        setBanner('ok', res.message || 'Exported to Google Drive!');
         renderModal();
         loadCloudStatus();
       } else {
-        setBanner('err', (res && res.error) || 'Google Drive backup failed.');
+        setBanner('err', (res && res.error) || 'Cloudflare Drive export failed.');
         renderModal();
       }
     });
