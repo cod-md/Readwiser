@@ -651,14 +651,14 @@
 
         return '<div class="rw-book-item">' +
           '<div class="rw-book-head" data-rw-toggle-book="' + esc(b.hash) + '">' +
-          '<div><b>' + esc(b.title) + '</b><span>' + esc(b.author || '') + (b.author ? ' · ' : '') + checkedCount + '/' + b.highlights.length + ' selected</span></div>' +
+          '<div><b>' + esc(b.title) + '</b><span>' + esc(b.author || '') + (b.author ? ' · ' : '') + '<span data-rw-book-sel="' + esc(b.hash) + '">' + checkedCount + '</span>/' + b.highlights.length + ' selected</span></div>' +
           '<span style="font-size:15px;">' + (expanded ? '▾' : '▸') + '</span></div>' +
           rows + '</div>';
       }).join('');
 
     return (
       '<div class="rw-card">' +
-      '<h3>Assigning to rule: ' + esc(rule.name) + ' (' + Object.keys(selectedSet).length + ' selected)</h3>' +
+      '<h3>Assigning to rule: ' + esc(rule.name) + ' (<span data-rw-sel-count>' + Object.keys(selectedSet).length + '</span> selected)</h3>' +
       '<input id="rw-search" class="rw-input" placeholder="Search books, highlights, or notes…" value="' + esc(state.searchQuery) + '"/>' +
       '<div class="rw-btn-row">' +
       '<button id="rw-save-hl" class="rw-btn rw-btn-primary">Save Selection to Cloudflare</button>' +
@@ -1064,6 +1064,19 @@
         var idx = r.selectedHighlightIds.indexOf(cid);
         if (chk.checked && idx === -1) r.selectedHighlightIds.push(cid);
         else if (!chk.checked && idx !== -1) r.selectedHighlightIds.splice(idx, 1);
+
+        var totalEl = ov.querySelector('[data-rw-sel-count]');
+        if (totalEl) totalEl.textContent = String(r.selectedHighlightIds.length);
+        var sep = cid.indexOf('::');
+        if (sep > 0) {
+          var bookHash = cid.slice(0, sep);
+          var bookEl = ov.querySelector('[data-rw-book-sel="' + bookHash.replace(/"/g, '\\"') + '"]');
+          if (bookEl) {
+            var prefix = bookHash + '::';
+            var count = r.selectedHighlightIds.filter(function (id) { return id.indexOf(prefix) === 0; }).length;
+            bookEl.textContent = String(count);
+          }
+        }
       };
     });
     bind('rw-save-hl', async function () {

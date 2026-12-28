@@ -221,7 +221,8 @@ async function syncLibrary(db, payload) {
   for (let i = 0; i < statements.length; i += 80) {
     await db.batch(statements.slice(i, i + 80));
   }
-  if (replaceMissing) {
+  const allowEmptyReplace = Boolean(payload.allowEmptyReplace);
+  if (replaceMissing && (seenBookHashes.size > 0 || allowEmptyReplace)) {
     await db.prepare("UPDATE books SET deleted = 1 WHERE deleted = 0 AND synced_at < ?").bind(now).run();
     await db.prepare("UPDATE highlights SET deleted = 1 WHERE deleted = 0 AND synced_at < ?").bind(now).run();
   }

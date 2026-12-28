@@ -127,25 +127,49 @@ public class MainModule extends XposedModule {
 
     private void onReadestResumed(Activity activity) {
         triggerAutoSyncAsync(activity.getApplicationContext());
+        scheduleInjectCheck(activity, 0);
+    }
 
-        // Find Readest's main WebView and ensure Readwiser UI & bridge are injected
-        long[] delays = {250L, 1200L, 3000L};
-        for (long delay : delays) {
-            MAIN.postDelayed(() -> {
-                if (activity.isFinishing() || activity.isDestroyed()) return;
-                WebView wv = findMainWebView(activity.getWindow().getDecorView());
-                if (wv != null) {
-                    attachAndScheduleInject(wv);
-                }
-            }, delay);
+    private void scheduleInjectCheck(Activity activity, int attempt) {
+        if (attempt >= 12) return;
+        long delayMs = attempt == 0 ? 250L : 900L;
+        MAIN.postDelayed(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            WebView wv = findMainWebView(activity.getWindow().getDecorView());
+            if (wv == null) {
+                scheduleInjectCheck(activity, attempt + 1);
+                return;
+            }
+            attachBridge(wv);
+            try {
+                wv.evaluateJavascript(
+                        "Boolean(window.__readwiserLoaded && window.ReadwiserNative)",
+                        value -> {
+                            if ("true".equals(value)) {
+                                // Already injected — just refresh visibility/prefs
+                                injectUiScriptIfNeeded(wv, wv.getContext().getApplicationContext(), getToken(wv));
+                            } else {
+                                injectUiScriptIfNeeded(wv, wv.getContext().getApplicationContext(), getToken(wv));
+                                scheduleInjectCheck(activity, attempt + 1);
+                            }
+                        }
+                );
+            } catch (Throwable t) {
+                scheduleInjectCheck(activity, attempt + 1);
+            }
+        }, delayMs);
+    }
+
+    private String getToken(WebView webView) {
+        synchronized (ATTACHED_WEBVIEWS) {
+            return ATTACHED_WEBVIEWS.get(webView);
         }
     }
 
-    private void attachAndScheduleInject(WebView webView) {
+    private String attachBridge(WebView webView) {
         Context appCtx = webView.getContext().getApplicationContext();
-        String token;
         synchronized (ATTACHED_WEBVIEWS) {
-            token = ATTACHED_WEBVIEWS.get(webView);
+            String token = ATTACHED_WEBVIEWS.get(webView);
             if (token == null) {
                 token = UUID.randomUUID().toString();
                 try {
@@ -156,19 +180,26 @@ public class MainModule extends XposedModule {
                     log(4, Constants.TAG, "Attached ReadwiserNative bridge to WebView");
                 } catch (Throwable t) {
                     log(6, Constants.TAG, "Failed adding JavascriptInterface", t);
-                    return;
+                    return null;
                 }
             }
+            return token;
         }
+    }
 
-        final String finalToken = token;
-        MAIN.post(() -> injectUiScriptIfNeeded(webView, appCtx, finalToken));
+    private void attachAndScheduleInject(WebView webView) {
+        String token = attachBridge(webView);
+        if (token == null) return;
+        Context appCtx = webView.getContext().getApplicationContext();
+        MAIN.post(() -> injectUiScriptIfNeeded(webView, appCtx, token));
     }
 
     private void injectUiScriptIfNeeded(WebView webView, Context appCtx, String token) {
+        if (token == null) return;
         try {
             String url = webView.getUrl();
-            if (url != null && !url.isEmpty() && !ReadwiserBridge.isTrustedOriginUrl(url)) {
+            // Wait until Readest's own Tauri origin is active (never inject into about:blank or external sites)
+            if (url == null || url.isEmpty() || !ReadwiserBridge.isTrustedOriginUrl(url)) {
                 return;
             }
             String uiScript = loadUiScript();
@@ -246,6 +277,12 @@ public class MainModule extends XposedModule {
             }
 
             HighlightModels.LibrarySnapshot snapshot = ReadestLibraryReader.readLibrary(appCtx);
+            if (!force && snapshot.books.isEmpty()) {
+                out.put("ok", true);
+                out.put("skipped", true);
+                out.put("message", "No local books found yet; skipped automatic sync.");
+                return out;
+            }
             String hash = ReadestLibraryReader.computeFingerprint(snapshot);
 
             if (!force && hash.equals(ReadestConfigStore.getLastSyncHash(appCtx))) {

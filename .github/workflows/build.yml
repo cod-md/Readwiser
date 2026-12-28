@@ -3,9 +3,13 @@ name: Build Readwiser Module & Worker
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   android:
@@ -79,3 +83,54 @@ jobs:
 
       - name: Run Worker Unit Tests
         run: npm test
+
+  release:
+    name: Publish GitHub Release
+    needs: [android, cloudflare]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Readwiser-debug
+          path: dist
+
+      - name: Rename APK and Compute SHA-256
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          APK_NAME="Readwiser-${TAG}-debug.apk"
+          mv dist/app-debug.apk "dist/${APK_NAME}"
+          SHA=$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
+          echo "APK_SHA=${SHA}" >> "$GITHUB_ENV"
+
+      - name: Create or Update Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat <<EOF > release-notes.md
+          ## Readwiser ${GITHUB_REF_NAME}
+
+          Pure Vector/LSPosed injection module for **Readest** (\`com.bilingify.readest\`) with **one-tap Cloudflare Worker + D1 auto-setup**, scheduled multi-rule highlight emails, and theme-adaptive in-app UI.
+
+          ### Highlights in this release
+          - No standalone app icon or permissions — injected directly into Readest (**Settings → Integrations → Readwiser**, **Library menu → Readwiser**, and optional **RW** button).
+          - One-tap **Auto-Setup Everything on Cloudflare** inside Readest (auto-detects Account ID, finds/claims \`*.workers.dev\` subdomain, creates/reuses \`readwiser-db\`, runs schema, deploys bundled Worker + Cron Trigger, syncs highlights, discards provisioning token).
+          - Supports **Resend**, **Brevo**, **Cloudflare Email Service**, and **Custom Webhook**.
+          - Safeguards D1 against empty-snapshot soft-deletes, polls WebView injection cleanly across slow cold starts, and updates highlight selection counts live.
+
+          ### Download
+          - **APK:** \`${APK_NAME}\`
+          - **SHA-256:** \`${APK_SHA}\`
+          EOF
+
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "dist/${APK_NAME}" --clobber
+            gh release edit "${GITHUB_REF_NAME}" --title "Readwiser ${GITHUB_REF_NAME}" --notes-file release-notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" "dist/${APK_NAME}" \
+              --title "Readwiser ${GITHUB_REF_NAME}" \
+              --notes-file release-notes.md
+          fi

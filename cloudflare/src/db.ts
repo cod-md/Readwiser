@@ -111,7 +111,8 @@ export async function syncLibrary(
     await db.batch(statements.slice(i, i + 80));
   }
 
-  if (replaceMissing) {
+  const allowEmptyReplace = Boolean((payload as { allowEmptyReplace?: boolean }).allowEmptyReplace);
+  if (replaceMissing && (seenBookHashes.size > 0 || allowEmptyReplace)) {
     // Reconcile soft-deletes using synced_at < now so books/highlights deleted in Readest stop being emailed.
     await db
       .prepare('UPDATE books SET deleted = 1 WHERE deleted = 0 AND synced_at < ?')
