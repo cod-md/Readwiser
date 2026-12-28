@@ -185,6 +185,45 @@ public final class ReadestLibraryReader {
         return obj.optLong("deletedAt", 0L) > 0L;
     }
 
+    public static String computeFingerprint(HighlightModels.LibrarySnapshot snapshot) {
+        if (snapshot == null) return "";
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            for (HighlightModels.BookInfo b : snapshot.books) {
+                md.update(b.hash.getBytes(StandardCharsets.UTF_8));
+                md.update((byte) '|');
+                md.update(b.title.getBytes(StandardCharsets.UTF_8));
+                md.update((byte) '|');
+                md.update(b.author.getBytes(StandardCharsets.UTF_8));
+                md.update((byte) '\n');
+                for (HighlightModels.HighlightItem h : b.highlights) {
+                    md.update(h.id.getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) ':');
+                    md.update(h.type.getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) ':');
+                    md.update(h.text.getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) ':');
+                    md.update(h.note.getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) ':');
+                    md.update(h.color.getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) ':');
+                    md.update(String.valueOf(h.page).getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) ':');
+                    md.update(String.valueOf(h.updatedAt).getBytes(StandardCharsets.UTF_8));
+                    md.update((byte) '\n');
+                }
+            }
+            byte[] digest = md.digest();
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte x : digest) {
+                hex.append(String.format(java.util.Locale.ROOT, "%02x", x & 0xff));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return String.valueOf(snapshot.toJsonString().hashCode());
+        }
+    }
+
     public static String readFileUtf8(File file) throws IOException {
         try (FileInputStream fis = new FileInputStream(file);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {

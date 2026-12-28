@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeNextRunIso,
+  findDueSlotKey,
+  parseRecipients,
+  selectHighlightsForRule,
+} from '../dist-test/selector.js';
+import { formatDigestEmail } from '../dist-test/email.js';
+import {
+  defaultRule,
+  defaultSettings,
+  maskSettingsForClient,
+  normalizeSettings,
+} from '../dist-test/types.js';
+
+function sampleHighlights() {
+  return [
+    {
+      id: 'b1::n1',
+      bookHash: 'b1',
+      bookTitle: 'Deep Work',
+      bookAuthor: 'Cal Newport',
+      noteId: 'n1',
+      type: 'annotation',
+      text: 'Clarity about what matters provides clarity about what does not.',
+      note: 'Core principle',
+      color: 'yellow',
+      style: 'highlight',
+      page: 12,
+      cfi: 'cfi1',
+      createdAt: 1000,
+      updatedAt: 1000,
+    },
+    {
+      id: 'b1::n2',
+      bookHash: 'b1',
+      bookTitle: 'Deep Work',
+      bookAuthor: 'Cal Newport',
+      noteId: 'n2',
+      type: 'excerpt',
+      text: 'x < y & "quoted"',
+      note: '',
+      color: 'blue',
+      style: 'highlight',
+      page: 45,
+      cfi: 'cfi2',
+      createdAt: 2000,
+      updatedAt: 2000,
+    },
+  ];
+}
+
+test('normalizeSettings preserves existing API key when client sends masked/blank value', () => {
+  const existing = defaultSettings();
+  existing.email.providerApiKey = 're_supersecret_9999';
+
+  const masked = maskSettingsForClient(existing);
+  assert.equal(masked.email.providerApiKey, '••••9999');
+  assert.equal(masked.email.hasProviderApiKey, true);
+
+  const merged = normalizeSettings(
+    { enabled: true, email: { ...existing.email, providerApiKey: masked.email.providerApiKey } },
+    existing,
+  );
+  assert.equal(merged.enabled, true);
+  assert.equal(merged.email.providerApiKey, 're_supersecret_9999');
+
+  const cleared = normalizeSettings(
+    { email: { ...existing.email, providerApiKey: '__CLEAR__' } },
+    existing,
+  );
+  assert.equal(cleared.email.providerApiKey, '');
+});
+
+test('findDueSlotKey matches rule timezone (Asia/Baghdad UTC+3) and builds idempotent key', () => {
+  const rule = defaultRule('Asia/Baghdad');
+  rule.scheduleTimes = ['08:00'];
+  rule.daysOfWeek = [1]; // Monday
+
+  const ts = Date.parse('2026-12-28T05:00:00Z');
+  assert.equal(findDueSlotKey(rule, ts, 2), 'default_2026-12-28_08:00');
+  assert.equal(findDueSlotKey(rule, ts + 60_000, 2), 'default_2026-12-28_08:00');
+  assert.equal(findDueSlotKey(rule, ts + 10 * 60_000, 2), null);
+
+  const next = computeNextRunIso(rule, ts + 60_000);
+  assert.ok(next && next.includes('2027-01-04 08:00'));
+});
+
+test('selectHighlightsForRule handles SELECTED_ONLY and anti-repeat cycle reset', () => {
+  const items = sampleHighlights();
+  const rule = defaultRule('UTC');
+  rule.digestMode = 'SELECTED_ONLY';
+  rule.selectedHighlightIds = ['b1::n2'];
+  const picked = selectHighlightsForRule(items, rule, new Set());
+  assert.equal(picked.chosen.length, 1);
+  assert.equal(picked.chosen[0].id, 'b1::n2');
+
+  rule.digestMode = 'RANDOM';
+  rule.maxPerEmail = 1;
+  rule.avoidRepeats = true;
+  const sent = new Set(['b1::n1']);
+  const second = selectHighlightsForRule(items, rule, sent, () => 0.1);
+  assert.equal(second.chosen[0].id, 'b1::n2');
+  assert.equal(second.resetCycle, false);
+
+  sent.add('b1::n2');
+  const wrapped = selectHighlightsForRule(items, rule, sent, () => 0.1);
+  assert.equal(wrapped.chosen.length, 1);
+  assert.equal(wrapped.resetCycle, true);
+});
+
+test('formatDigestEmail escapes HTML and supports placeholders', () => {
+  const rule = defaultRule('UTC');
+  rule.name = 'Morning Review';
+  rule.subjectTemplate = '{rule}: {count} from {books}';
+  const email = formatDigestEmail(rule, sampleHighlights(), Date.parse('2026-12-28T08:00:00Z'));
+  assert.equal(email.subject, 'Morning Review: 2 from Deep Work');
+  assert.ok(email.html.includes('x &lt; y &amp; &quot;quoted&quot;'));
+  assert.ok(email.plainText.includes('Core principle'));
+});
+
+test('parseRecipients deduplicates and validates comma-separated emails', () => {
+  assert.deepEqual(parseRecipients('a@b.com, c@d.org; a@b.com  invalid'), ['a@b.com', 'c@d.org']);
+});

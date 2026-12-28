@@ -9,6 +9,9 @@
 -keepclassmembers,allowoptimization class ** implements io.github.libxposed.api.XposedInterface$Hooker {
     public java.lang.Object intercept(io.github.libxposed.api.XposedInterface$Chain);
 }
+-keepclassmembers class com.codmd.readwiser.ReadwiserBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
 -repackageclasses
 -allowaccessmodification

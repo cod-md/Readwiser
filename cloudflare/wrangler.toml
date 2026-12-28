@@ -1,0 +1,28 @@
+name = "readwiser-backend"
+main = "src/index.ts"
+compatibility_date = "2026-05-01"
+
+# Create the D1 database with:
+#   npx wrangler d1 create readwiser-db
+# Then paste the returned database_id below (or pass it in CI).
+[[d1_databases]]
+binding = "DB"
+database_name = "readwiser-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+# Runs every minute and checks all active rules' timezone, days, and HH:mm slots.
+# Duplicate sends are impossible thanks to the D1 dispatch_slots primary key lock.
+[triggers]
+crons = ["* * * * *"]
+
+# Optional: native Cloudflare Email Service binding (free for verified destination
+# addresses once a domain is onboarded under Compute -> Email Service).
+# Uncomment if you choose provider = "cloudflare" inside Readest's Readwiser UI.
+# [[send_email]]
+# name = "EMAIL"
+
+# Secrets (set with `npx wrangler secret put <NAME>`):
+#   API_KEY          (required) Bearer token entered inside Readest -> Readwiser
+#   RESEND_API_KEY   (optional) fallback when provider = "resend" and key isn't set in UI
+#   BREVO_API_KEY    (optional) fallback when provider = "brevo" and key isn't set in UI
+#   WEBHOOK_SECRET   (optional) sent as X-Readwiser-Secret header when provider = "webhook"

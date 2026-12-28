@@ -1,4 +1,4 @@
-name: Build Readwiser Module
+name: Build Readwiser Module & Worker
 
 on:
   push:
@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Test & Build APK
+  android:
+    name: Android Module (Test & APK)
     runs-on: ubuntu-latest
 
     steps:
@@ -25,6 +25,14 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate Injected JS Syntax
+        run: node --check app/src/main/resources/readwiser_ui.js
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -39,3 +47,28 @@ jobs:
         with:
           name: Readwiser-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  cloudflare:
+    name: Cloudflare Worker (Typecheck & Test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck Worker
+        run: npm run typecheck
+
+      - name: Run Worker Unit Tests
+        run: npm test

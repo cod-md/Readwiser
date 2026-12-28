@@ -10,8 +10,8 @@ android {
         applicationId = "com.codmd.readwiser"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     buildTypes {
@@ -39,15 +39,8 @@ android {
 }
 
 dependencies {
-    implementation("androidx.appcompat:appcompat:1.8.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
-
-    // Needed by MainActivity to communicate with LSPosed/Vector
-    implementation("io.github.libxposed:service:101.0.0")
-
-    // Xposed API used by the module
+    // Xposed API used by the module (compileOnly; provided by Vector/LSPosed at runtime)
     compileOnly("io.github.libxposed:api:101.0.0")
-
     compileOnly("androidx.annotation:annotation:1.9.1")
 
     testImplementation("junit:junit:4.13.2")

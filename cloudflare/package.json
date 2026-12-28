@@ -1,0 +1,21 @@
+{
+  "name": "readwiser-cloudflare",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker + D1 database backend for Readwiser (Readest highlight sync & scheduled email digests).",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute readwiser-db --remote --file=./schema.sql",
+    "db:init:local": "wrangler d1 execute readwiser-db --local --file=./schema.sql",
+    "typecheck": "tsc --noEmit",
+    "build:test": "tsc -p tsconfig.test.json",
+    "test": "npm run build:test && node --test test/core.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260501.0",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.14.0"
+  }
+}
