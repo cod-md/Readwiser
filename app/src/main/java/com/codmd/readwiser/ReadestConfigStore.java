@@ -38,11 +38,11 @@ public final class ReadestConfigStore {
     }
 
     public static boolean isShowFloatingButton(Context context) {
-        return prefs(context).getBoolean(Constants.KEY_SHOW_FLOATING_BUTTON, true);
+        return false;
     }
 
     public static boolean isShowMenuEntry(Context context) {
-        return prefs(context).getBoolean(Constants.KEY_SHOW_MENU_ENTRY, true);
+        return false;
     }
 
     public static String getLastSyncHash(Context context) {

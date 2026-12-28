@@ -11,9 +11,7 @@ Readest (com.bilingify.readest)
  └── Injected by Readwiser (Vector / LSPosed, no launcher app)
       ├── Reads Readest/Books/library.json & <bookHash>/config.json (read-only)
       ├── Injects native theme-aware UI into:
-      │    ├── Settings → Integrations → Reading Sync → Readwiser
-      │    ├── Library Menu → Readwiser
-      │    └── Optional draggable RW badge
+      │    └── Settings → Integrations → Reading Sync → Readwiser
       ├── Stores connection settings inside Readest's own SharedPreferences
       └── HTTPS Bearer-authenticated bridge (Java, bypasses WebView CORS/CSP)
            ↕
@@ -46,7 +44,7 @@ Cloudflare Worker + D1 Database (`cloudflare/`)
    - **Account → Workers Scripts → Edit**
    - **Account → D1 → Edit**
    - **Account → Account Settings → Read** *(optional if you paste your Account ID)*
-5. Inside **Readest**, open **Settings → Integrations → Readwiser** (or the **Library menu → Readwiser**, or the floating **RW** button).
+5. Inside **Readest**, open **Settings → Integrations → Readwiser**.
 6. In the **Cloudflare** tab, paste your **Cloudflare API Token** (plus optional recipient email & Resend/Brevo key) and tap **Auto-Setup Everything on Cloudflare**.
 
 Readwiser automatically:

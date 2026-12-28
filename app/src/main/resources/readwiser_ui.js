@@ -101,19 +101,18 @@
   function injectStyles() {
     if (document.getElementById('rw-styles')) return;
     var css = [
-      '#rw-fab{position:fixed;right:14px;bottom:84px;z-index:2147483000;width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;letter-spacing:0.03em;cursor:pointer;user-select:none;touch-action:none;box-shadow:0 6px 18px rgba(0,0,0,.28);background:var(--rw-primary,#4f46e5);color:var(--rw-primary-fg,#fff);border:1.5px solid rgba(255,255,255,.35);opacity:.9;}',
       '#rw-overlay{position:fixed;inset:0;z-index:2147483500;background:var(--rw-backdrop,rgba(0,0,0,.5));display:flex;align-items:flex-end;justify-content:center;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;}',
       '@media(min-width:640px){#rw-overlay{align-items:center;padding:16px;}}',
       '#rw-sheet{width:100%;max-width:720px;max-height:92vh;background:var(--rw-bg,#fff);color:var(--rw-fg,#111);border:1px solid var(--rw-border,#ddd);border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35);}',
       '@media(min-width:640px){#rw-sheet{border-radius:18px;max-height:86vh;}}',
-      '#rw-header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--rw-border,#ddd);background:var(--rw-bg,#fff);}',
+      '#rw-header{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--rw-border,#ddd);background:var(--rw-bg,#fff);}',
       '#rw-header h2{margin:0;font-size:18px;font-weight:700;color:var(--rw-fg,#111);}',
       '#rw-header small{display:block;font-size:12px;color:var(--rw-muted,#666);margin-top:2px;}',
       '.rw-close{border:1px solid var(--rw-border,#ddd);background:var(--rw-bg2,#f4f4f5);color:var(--rw-fg,#111);border-radius:10px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;}',
-      '#rw-tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--rw-border,#ddd);overflow-x:auto;background:var(--rw-bg2,#f4f4f5);}',
-      '.rw-tab{flex:1;white-space:nowrap;border:none;background:transparent;color:var(--rw-muted,#666);padding:8px 10px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;}',
+      '#rw-tabs{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--rw-border,#ddd);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;background:var(--rw-bg2,#f4f4f5);}',
+      '.rw-tab{flex:1 0 auto;white-space:nowrap;border:none;background:transparent;color:var(--rw-muted,#666);padding:9px 12px;line-height:1.25;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;}',
       '.rw-tab.active{background:var(--rw-bg,#fff);color:var(--rw-fg,#111);box-shadow:0 1px 4px rgba(0,0,0,.1);}',
-      '#rw-body{flex:1;overflow-y:auto;padding:14px 16px 44px;-webkit-overflow-scrolling:touch;}',
+      '#rw-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 16px 44px;-webkit-overflow-scrolling:touch;}',
       '.rw-card{background:var(--rw-bg2,#f4f4f5);border:1px solid var(--rw-border,#ddd);border-radius:14px;padding:13px;margin-bottom:12px;}',
       '.rw-card h3{margin:0 0 8px;font-size:14px;font-weight:700;color:var(--rw-fg,#111);display:flex;align-items:center;justify-content:space-between;gap:8px;}',
       '.rw-label{display:block;font-size:12px;color:var(--rw-muted,#666);margin:9px 0 4px;font-weight:600;}',
@@ -238,48 +237,48 @@
     return 'Synced ' + count + ' highlight' + (count === 1 ? '' : 's') + (state.cloud.enabled ? ' · Active' : ' · Paused');
   }
 
-  function ensureFloatingButton() {
-    var existing = document.getElementById('rw-fab');
-    if (!state.local.showFloatingButton) {
-      if (existing) existing.remove();
-      return;
-    }
-    if (existing) {
-      applyThemeVars(existing);
-      return;
-    }
-    var btn = document.createElement('div');
-    btn.id = 'rw-fab';
-    btn.textContent = 'RW';
-    btn.title = 'Readwiser (Cloudflare Highlight Emails)';
-    applyThemeVars(btn);
+  function deviceTz() {
+    var fromJava = state.local && state.local.deviceTimezone;
+    if (fromJava && fromJava.trim()) return fromJava.trim();
+    try {
+      var fromJs = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (fromJs && fromJs.trim()) return fromJs.trim();
+    } catch (e) {}
+    return 'UTC';
+  }
 
-    var startX = 0, startY = 0, origR = 14, origB = 84, moved = false;
-    btn.addEventListener('pointerdown', function (e) {
-      moved = false;
-      startX = e.clientX;
-      startY = e.clientY;
-      origR = parseFloat(btn.style.right || '14');
-      origB = parseFloat(btn.style.bottom || '84');
-      btn.setPointerCapture(e.pointerId);
-    });
-    btn.addEventListener('pointermove', function (e) {
-      if (!btn.hasPointerCapture(e.pointerId)) return;
-      var dx = e.clientX - startX;
-      var dy = e.clientY - startY;
-      if (Math.hypot(dx, dy) > 6) moved = true;
-      if (moved) {
-        var r = Math.max(6, Math.min(window.innerWidth - 50, origR - dx));
-        var b = Math.max(12, Math.min(window.innerHeight - 56, origB - dy));
-        btn.style.right = r + 'px';
-        btn.style.bottom = b + 'px';
-      }
-    });
-    btn.addEventListener('pointerup', function (e) {
-      if (btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId);
-      if (!moved) openModal();
-    });
-    document.body.appendChild(btn);
+  function applyDefaultTimezone() {
+    var dtz = deviceTz();
+    if (!state.cloud) return;
+    if (!state.cloud.timezone || (state.cloud.timezone === 'UTC' && dtz !== 'UTC')) {
+      state.cloud.timezone = dtz;
+    }
+    if (Array.isArray(state.cloud.rules)) {
+      state.cloud.rules.forEach(function (r) {
+        if (!r.timezone || (r.timezone === 'UTC' && dtz !== 'UTC')) {
+          r.timezone = dtz;
+        }
+      });
+    }
+  }
+
+  function tzOffsetLabel(tz) {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        timeZoneName: 'shortOffset',
+      }).formatToParts(new Date());
+      var off = parts.find(function (p) { return p.type === 'timeZoneName'; });
+      return off ? off.value : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function removeLegacyInjectedButtons() {
+    var fab = document.getElementById('rw-fab');
+    if (fab) fab.remove();
+    document.querySelectorAll('[data-rw-row="menu"]').forEach(function (el) { el.remove(); });
   }
 
   function injectSettingsIntegrationRow() {
@@ -313,40 +312,6 @@
     section.appendChild(row);
   }
 
-  function injectLibraryMenuItem() {
-    var existingItems = document.querySelectorAll('[data-rw-row="menu"]');
-    if (!state.local.showMenuEntry) {
-      existingItems.forEach(function (el) { el.remove(); });
-      return;
-    }
-    var buttons = document.querySelectorAll('ul li button');
-    for (var i = 0; i < buttons.length; i++) {
-      var btn = buttons[i];
-      var text = (btn.textContent || '').trim();
-      if (text !== 'Settings') continue;
-      var li = btn.closest('li');
-      var ul = li ? li.parentElement : null;
-      if (!ul || ul.querySelector('[data-rw-row="menu"]')) continue;
-      // Ensure this is the library SettingsMenu (contains Vocabulary or Reading Statistics nearby)
-      var menuText = ul.textContent || '';
-      if (menuText.indexOf('Vocabulary') === -1 && menuText.indexOf('Reading Statistics') === -1) continue;
-
-      var item = document.createElement('li');
-      item.setAttribute('data-rw-row', 'menu');
-      item.setAttribute('role', 'none');
-      item.innerHTML =
-        '<button type="button" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-base-200">' +
-        '<svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg>' +
-        '<span>Readwiser</span></button>';
-      item.querySelector('button').addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        openModal();
-      });
-      li.after(item);
-    }
-  }
-
   async function refreshAllState() {
     var res = await callNative('get_state', {});
     if (res && res.ok) {
@@ -355,18 +320,16 @@
       if (res.cachedCloudSettings && res.cachedCloudSettings.rules) {
         state.cloud = res.cachedCloudSettings;
       }
-      if (!state.cloud.timezone && state.local.deviceTimezone) {
-        state.cloud.timezone = state.local.deviceTimezone;
-      }
+      applyDefaultTimezone();
     }
-    ensureFloatingButton();
+    removeLegacyInjectedButtons();
     injectSettingsIntegrationRow();
-    injectLibraryMenuItem();
 
     if (state.local.configured) {
       var cf = await callNative('cf_get_settings', {});
       if (cf && cf.ok && cf.settings) {
         state.cloud = cf.settings;
+        applyDefaultTimezone();
       }
     }
     if (state.open) renderModal();
@@ -482,8 +445,6 @@
       '<label class="rw-label">Worker API Key (auto-generated by setup)</label>' +
       '<input id="rw-api-key" class="rw-input" type="password" placeholder="' + esc(l.hasApiKey ? ('Saved (' + l.apiKeyMasked + ') — leave blank to keep') : 'Auto-generated during setup') + '"/>' +
       '<label class="rw-toggle" style="margin-top:8px;"><span>Auto-sync highlights to Cloudflare D1</span><input id="rw-auto-sync" type="checkbox"' + (l.autoSync ? ' checked' : '') + '/></label>' +
-      '<label class="rw-toggle"><span>Show floating RW button inside Readest</span><input id="rw-show-fab" type="checkbox"' + (l.showFloatingButton ? ' checked' : '') + '/></label>' +
-      '<label class="rw-toggle"><span>Show Readwiser in Library menu</span><input id="rw-show-menu" type="checkbox"' + (l.showMenuEntry ? ' checked' : '') + '/></label>' +
       '<div class="rw-btn-row">' +
       '<button id="rw-save-cf" class="rw-btn">Save Connection</button>' +
       '<button id="rw-pull-cf" class="rw-btn">Pull from Cloudflare</button>' +
@@ -570,7 +531,7 @@
       '<label class="rw-toggle"><span>Rule enabled</span><input id="rw-rule-enabled" type="checkbox"' + (rule.enabled ? ' checked' : '') + '/></label>' +
       '<div class="rw-row">' +
       '<div><label class="rw-label">Rule name</label><input id="rw-rule-name" class="rw-input" value="' + esc(rule.name || '') + '"/></div>' +
-      '<div><label class="rw-label">Timezone (IANA)</label><input id="rw-rule-tz" class="rw-input" placeholder="Asia/Baghdad" value="' + esc(rule.timezone || state.local.deviceTimezone || 'UTC') + '"/></div>' +
+      '<div><label class="rw-label">Timezone (' + esc(tzOffsetLabel(rule.timezone || deviceTz()) || 'IANA') + ')</label><input id="rw-rule-tz" class="rw-input" placeholder="' + esc(deviceTz()) + '" value="' + esc(rule.timezone || deviceTz()) + '"/></div>' +
       '</div>' +
       '<label class="rw-label">Recipient email(s) — comma-separated</label>' +
       '<input id="rw-rule-to" class="rw-input" type="email" placeholder="you@gmail.com, friend@example.com" value="' + esc(rule.recipientEmail || '') + '"/>' +
@@ -882,19 +843,16 @@
       var url = ov.querySelector('#rw-worker-url').value.trim();
       var key = ov.querySelector('#rw-api-key').value.trim();
       var autoSync = ov.querySelector('#rw-auto-sync').checked;
-      var showFab = ov.querySelector('#rw-show-fab').checked;
-      var showMenu = ov.querySelector('#rw-show-menu').checked;
       var res = await callNative('save_local_config', {
         workerUrl: url,
         apiKey: key,
         autoSync: autoSync,
-        showFloatingButton: showFab,
-        showMenuEntry: showMenu,
+        showFloatingButton: false,
+        showMenuEntry: false,
       });
       if (!res.ok) return setBanner('err', res.error || 'Failed to save local config.');
       state.local = res.local;
-      ensureFloatingButton();
-      injectLibraryMenuItem();
+      removeLegacyInjectedButtons();
       injectSettingsIntegrationRow();
       var cf = await callNative('cf_get_settings', {});
       if (cf.ok && cf.settings) {
@@ -1120,13 +1078,8 @@
   }
 
   window.__readwiserRefresh = function () {
-    if (window.__readwiserBootPrefs) {
-      state.local.showFloatingButton = window.__readwiserBootPrefs.showFloatingButton;
-      state.local.showMenuEntry = window.__readwiserBootPrefs.showMenuEntry;
-    }
-    ensureFloatingButton();
+    removeLegacyInjectedButtons();
     injectSettingsIntegrationRow();
-    injectLibraryMenuItem();
   };
 
   function boot() {
@@ -1138,9 +1091,8 @@
       if (obsTimer) return;
       obsTimer = setTimeout(function () {
         obsTimer = null;
+        removeLegacyInjectedButtons();
         injectSettingsIntegrationRow();
-        injectLibraryMenuItem();
-        ensureFloatingButton();
       }, 150);
     });
     domObserver.observe(document.documentElement, {

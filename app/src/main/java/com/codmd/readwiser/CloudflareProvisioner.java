@@ -68,7 +68,9 @@ public final class CloudflareProvisioner {
             this.cfApiToken = args.optString("cfApiToken", "").trim();
             this.accountId = args.optString("accountId", "").trim();
             this.recipientEmail = args.optString("recipientEmail", "").trim();
-            this.timezone = args.optString("timezone", "UTC").trim();
+            String deviceTz = java.util.TimeZone.getDefault().getID();
+            String rawTz = args.optString("timezone", "").trim();
+            this.timezone = rawTz.isEmpty() ? (deviceTz != null && !deviceTz.isEmpty() ? deviceTz : "UTC") : rawTz;
             this.provider = args.optString("provider", "").trim();
             this.providerApiKey = args.optString("providerApiKey", "").trim();
             this.fromEmail = args.optString("fromEmail", "").trim();
@@ -226,7 +228,8 @@ public final class CloudflareProvisioner {
         return !req.recipientEmail.isEmpty()
                 || !req.provider.isEmpty()
                 || !req.providerApiKey.isEmpty()
-                || !req.fromEmail.isEmpty();
+                || !req.fromEmail.isEmpty()
+                || (!req.timezone.isEmpty() && !"UTC".equalsIgnoreCase(req.timezone));
     }
 
     private static String detectAccountId(String token) throws IOException, JSONException {

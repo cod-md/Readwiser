@@ -30,9 +30,9 @@ import io.github.libxposed.api.XposedModuleInterface;
 /**
  * Pure Vector/LSPosed injection into Readest (com.bilingify.readest).
  *
- * Injects Readwiser directly into Readest's WebView UI (Settings -> Integrations,
- * Library Settings Menu, and optional floating RW button) and auto-syncs Readest
- * highlights into the user's Cloudflare D1 database whenever they change.
+ * Injects Readwiser directly into Readest's Settings → Integrations section
+ * and auto-syncs Readest highlights into the user's Cloudflare D1 database
+ * whenever they change.
  */
 public class MainModule extends XposedModule {
 

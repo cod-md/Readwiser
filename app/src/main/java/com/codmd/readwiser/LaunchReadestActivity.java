@@ -20,7 +20,7 @@ public class LaunchReadestActivity extends Activity {
             startActivity(launch);
             Toast.makeText(
                     this,
-                    "Readwiser is inside Readest → Settings → Integrations → Readwiser (or tap RW)",
+                    "Readwiser is inside Readest → Settings → Integrations → Readwiser",
                     Toast.LENGTH_LONG
             ).show();
         } else {
