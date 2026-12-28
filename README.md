@@ -37,36 +37,32 @@ Cloudflare Worker + D1 Database (`cloudflare/`)
   - Filter by note **types** (`annotation`, `excerpt`, `bookmark`, `notebook`), **colors**, **specific books**, and **individual highlights** (searchable book → highlight checklist)
 - **Cloudflare-side Delivery Logs** — view synced DB counts, next scheduled send per rule, and recent email delivery results/errors directly inside Readest.
 
-## Setup
+## Setup (One-Tap Inside Readest — No Computer Needed!)
 
-### 1. Deploy the Cloudflare Backend (once)
-
-See [`cloudflare/README.md`](cloudflare/README.md) for full details:
-
-```bash
-cd cloudflare
-npm install
-npx wrangler login
-npx wrangler d1 create readwiser-db   # copy database_id into wrangler.toml
-npm run db:init
-npx wrangler secret put API_KEY       # choose a strong Bearer token
-npm run deploy
-```
-
-*(Optionally trigger `.github/workflows/deploy-cloudflare.yml` with `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `READWISER_API_KEY` GitHub secrets.)*
-
-### 2. Install the Readwiser Module APK
-
-1. Download `Readwiser-debug` from GitHub Actions artifacts (or build from source below) and install it.
+1. Download `Readwiser-debug` from GitHub Actions artifacts and install it.
 2. Enable **Readwiser** in **Vector / LSPosed**. Scope is statically locked to `com.bilingify.readest`.
 3. Force-stop and reopen **Readest**.
-4. Open Readwiser from **Settings → Integrations → Readwiser**, the **Library menu → Readwiser**, or the floating **RW** badge.
-5. In the **Cloudflare** tab:
-   - Enter your **Worker URL** and **API Key** → tap **Save & Connect**.
-   - Choose your **Email Provider** (`Resend`, `Brevo`, `Cloudflare Email Service`, or `Custom Webhook`), enter your **From email** and optional API key → tap **Save Provider Settings**.
-   - Tap **Sync Highlights Now** and **Send Test Email**.
-6. In the **Rules & Emails** tab:
-   - Turn on the **Master Switch**, configure recipient(s), timezone, send times, days, and filters/specific highlights → tap **Save Rules to Cloudflare D1**.
+4. Create a free **Cloudflare API Token** at **dash.cloudflare.com → Profile → API Tokens → Create Custom Token** with:
+   - **Account → Workers Scripts → Edit**
+   - **Account → D1 → Edit**
+   - **Account → Account Settings → Read** *(optional if you paste your Account ID)*
+5. Inside **Readest**, open **Settings → Integrations → Readwiser** (or the **Library menu → Readwiser**, or the floating **RW** button).
+6. In the **Cloudflare** tab, paste your **Cloudflare API Token** (plus optional recipient email & Resend/Brevo key) and tap **Auto-Setup Everything on Cloudflare**.
+
+Readwiser automatically:
+- Auto-detects your Account ID & `*.workers.dev` subdomain
+- Creates (or reuses) the `readwiser-db` D1 database and runs the schema
+- Generates a random 256-bit `API_KEY` secret
+- Uploads the bundled Worker script with `DB` and `API_KEY` bindings
+- Enables the `*.workers.dev` route and minute Cron Trigger (`* * * * *`)
+- Discards your high-privilege Cloudflare provisioning token (never stored on disk!)
+- Syncs your Readest highlights into D1 immediately
+
+*(Manual CLI setup is still available in [`cloudflare/README.md`](cloudflare/README.md), plus optional `.github/workflows/deploy-cloudflare.yml`.)*
+
+### Configure Rules & Emails
+- **Cloudflare** tab: pick your **Email Provider** (`Resend`, `Brevo`, `Cloudflare Email Service`, or `Custom Webhook`), set **From email**, optional provider API key, and tap **Send Test Email**.
+- **Rules & Emails** tab: turn on the **Master Switch**, add one or more email rules (recipients, timezone, send times, days, digest mode, book/type/color filters, specific highlights), and tap **Save Rules to Cloudflare D1**.
 
 ## Build from Source
 

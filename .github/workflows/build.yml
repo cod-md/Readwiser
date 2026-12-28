@@ -30,8 +30,15 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Bundle Cloudflare Worker into APK Resources
+        run: |
+          (cd cloudflare && npm install --no-audit --no-fund && npx esbuild src/index.ts --bundle --format=esm --target=es2022 --platform=neutral --outfile=../app/src/main/resources/cloudflare_worker.js)
+          cp cloudflare/schema.sql app/src/main/resources/cloudflare_schema.sql
+
       - name: Validate Injected JS Syntax
-        run: node --check app/src/main/resources/readwiser_ui.js
+        run: |
+          node --check app/src/main/resources/readwiser_ui.js
+          node --check app/src/main/resources/cloudflare_worker.js
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

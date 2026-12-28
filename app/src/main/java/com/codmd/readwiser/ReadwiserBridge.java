@@ -200,6 +200,11 @@ public final class ReadwiserBridge {
             return new JSONObject().put("ok", true);
         }
 
+        if ("cf_auto_setup".equals(method)) {
+            CloudflareProvisioner.SetupRequest req = new CloudflareProvisioner.SetupRequest(args);
+            return CloudflareProvisioner.provision(appContext, req, syncTrigger);
+        }
+
         // All Cloudflare proxy calls below require workerUrl + apiKey
         String url = ReadestConfigStore.getWorkerUrl(appContext);
         String key = ReadestConfigStore.getApiKey(appContext);

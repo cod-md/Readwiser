@@ -88,6 +88,36 @@ public class ReadwiserCoreTest {
         assertEquals("", ReadestConfigStore.normalizeBaseUrl(null));
     }
 
+    @Test
+    public void sqlSplitterStripsCommentsAndKeepsStatements() {
+        String sql = "-- header comment\n"
+                + "/* block\ncomment */\n"
+                + "CREATE TABLE IF NOT EXISTS a (id TEXT PRIMARY KEY); -- trailing\n"
+                + "CREATE TABLE IF NOT EXISTS b (note TEXT DEFAULT 'x--y');\n"
+                + "CREATE INDEX IF NOT EXISTS idx_a ON a(id);\n";
+        java.util.List<String> stmts = CloudflareProvisioner.splitSqlStatements(sql);
+        assertEquals(3, stmts.size());
+        assertTrue(stmts.get(0).startsWith("CREATE TABLE IF NOT EXISTS a"));
+        assertTrue(stmts.get(1).contains("'x--y'"));
+        assertTrue(stmts.get(2).startsWith("CREATE INDEX IF NOT EXISTS idx_a"));
+    }
+
+    @Test
+    public void workerMultipartContainsMetadataBindingsAndModule() throws Exception {
+        byte[] payload = CloudflareProvisioner.buildWorkerUploadMultipart(
+                "testBoundary", "export default { fetch() {} };", "db-uuid-123", "secret-xyz", false);
+        String body = new String(payload, StandardCharsets.UTF_8);
+        assertTrue(body.contains("name=\"metadata\""));
+        assertTrue(body.contains("\"main_module\":\"index.js\""));
+        assertTrue(body.contains("\"type\":\"d1\""));
+        assertTrue(body.contains("\"id\":\"db-uuid-123\""));
+        assertTrue(body.contains("\"type\":\"secret_text\""));
+        assertTrue(body.contains("\"name\":\"API_KEY\""));
+        assertTrue(body.contains("Content-Type: application/javascript+module"));
+        assertTrue(body.contains("export default { fetch() {} };"));
+        assertFalse(body.contains("\"type\":\"send_email\""));
+    }
+
     private static void writeFile(File file, String content) throws Exception {
         try (FileOutputStream fos = new FileOutputStream(file)) {
             fos.write(content.getBytes(StandardCharsets.UTF_8));
