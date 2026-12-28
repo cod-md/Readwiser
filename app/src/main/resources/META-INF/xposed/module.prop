@@ -1,7 +1,7 @@
 id=com.codmd.readwiser
 name=Readwiser
-version=2.3.0
-versionCode=9
+version=2.3.1
+versionCode=10
 author=cod-md
 description=Injects Readwiser directly inside Readest to sync highlights to Cloudflare D1 and manage scheduled highlight emails.
 

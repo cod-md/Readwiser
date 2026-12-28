@@ -12,6 +12,7 @@ function defaultRule(timezone = "UTC") {
     maxPerEmail: 5,
     avoidRepeats: true,
     withNotesOnly: false,
+    includeNotes: true,
     allowedTypes: ["annotation", "excerpt"],
     allowedColors: [],
     selectedBookHashes: [],
@@ -83,6 +84,7 @@ function normalizeRule(raw, fallbackTz, idx = 0) {
     maxPerEmail: Math.max(1, Math.min(200, Math.floor(Number(raw.maxPerEmail) || 5))),
     avoidRepeats: typeof raw.avoidRepeats === "boolean" ? raw.avoidRepeats : true,
     withNotesOnly: Boolean(raw.withNotesOnly),
+    includeNotes: typeof raw.includeNotes === "boolean" ? raw.includeNotes : true,
     allowedTypes: cleanStringArray(raw.allowedTypes, base.allowedTypes),
     allowedColors: cleanStringArray(raw.allowedColors, []),
     selectedBookHashes: cleanStringArray(raw.selectedBookHashes, []),
@@ -464,16 +466,17 @@ function formatDigestEmail(rule, items, nowMs = Date.now()) {
     );
     for (const h of group.items) {
       const content = displayText(h);
+      const showNote = rule.includeNotes !== false && Boolean(h.note.trim()) && content !== h.note;
       txtLines.push(`> ${content}`);
       const meta = [];
       if (h.page >= 0) meta.push(`Page ${h.page}`);
       if (h.type) meta.push(h.type);
       if (h.color) meta.push(h.color);
-      if (h.note.trim()) txtLines.push(`  Note: ${h.note}`);
+      if (showNote) txtLines.push(`  Note: ${h.note}`);
       if (meta.length) txtLines.push(`  [${meta.join(" \xB7 ")}]`);
       txtLines.push("");
       htmlSections.push(
-        `<div style="border-left:4px solid ${colorHex(h.color)};background:#f9fafb;padding:12px 16px;border-radius:0 8px 8px 0;margin:10px 0;"><div style="font-size:15px;line-height:1.58;color:#111827;white-space:pre-wrap;">${escapeHtml(content)}</div>` + (h.note.trim() ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #d1d5db;font-size:13px;color:#374151;white-space:pre-wrap;"><strong>Note:</strong> ${escapeHtml(h.note)}</div>` : "") + (meta.length ? `<div style="margin-top:6px;font-size:11px;color:#6b7280;">${escapeHtml(meta.join(" \xB7 "))}</div>` : "") + `</div>`
+        `<div style="border-left:4px solid ${colorHex(h.color)};background:#f9fafb;padding:12px 16px;border-radius:0 8px 8px 0;margin:10px 0;"><div style="font-size:15px;line-height:1.58;color:#111827;white-space:pre-wrap;">${escapeHtml(content)}</div>` + (showNote ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #d1d5db;font-size:13px;color:#374151;white-space:pre-wrap;"><strong>Note:</strong> ${escapeHtml(h.note)}</div>` : "") + (meta.length ? `<div style="margin-top:6px;font-size:11px;color:#6b7280;">${escapeHtml(meta.join(" \xB7 "))}</div>` : "") + `</div>`
       );
     }
   }

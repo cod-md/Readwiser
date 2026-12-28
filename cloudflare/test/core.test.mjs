@@ -124,6 +124,18 @@ test('formatDigestEmail escapes HTML and supports placeholders', () => {
   assert.equal(email.subject, 'Morning Review: 2 from Deep Work');
   assert.ok(email.html.includes('x &lt; y &amp; &quot;quoted&quot;'));
   assert.ok(email.plainText.includes('Core principle'));
+
+  rule.includeNotes = false;
+  const noNotes = formatDigestEmail(rule, sampleHighlights(), Date.parse('2026-12-28T08:00:00Z'));
+  assert.ok(noNotes.plainText.includes('Clarity about what matters'));
+  assert.ok(!noNotes.plainText.includes('Core principle'));
+  assert.ok(!noNotes.html.includes('Core principle'));
+  assert.ok(!noNotes.html.includes('<strong>Note:</strong>'));
+
+  const normalized = normalizeSettings({ rules: [{ ...rule, includeNotes: false }] });
+  assert.equal(normalized.rules[0].includeNotes, false);
+  const defaulted = normalizeSettings({ rules: [{ id: 'r1', name: 'Default' }] });
+  assert.equal(defaulted.rules[0].includeNotes, true);
 });
 
 test('parseRecipients deduplicates and validates comma-separated emails', () => {

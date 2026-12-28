@@ -202,6 +202,7 @@
       maxPerEmail: 5,
       avoidRepeats: true,
       withNotesOnly: false,
+      includeNotes: true,
       allowedTypes: ['annotation', 'excerpt'],
       allowedColors: [],
       selectedBookHashes: [],
@@ -561,6 +562,7 @@
 
       '<label class="rw-toggle" style="margin-top:6px;"><span>Avoid repeating highlights until cycled</span><input id="rw-rule-norepeat" type="checkbox"' + (rule.avoidRepeats ? ' checked' : '') + '/></label>' +
       '<label class="rw-toggle"><span>Only highlights with personal notes</span><input id="rw-rule-notesonly" type="checkbox"' + (rule.withNotesOnly ? ' checked' : '') + '/></label>' +
+      '<label class="rw-toggle"><span>Include associated notes in email</span><input id="rw-rule-includenotes" type="checkbox"' + (rule.includeNotes !== false ? ' checked' : '') + '/></label>' +
 
       '<label class="rw-label">Types</label><div class="rw-chips">' + typeChips + '</div>' +
       '<label class="rw-label">Colors (none selected = all)</label><div class="rw-chips">' + colorChips + '</div>' +
@@ -827,6 +829,7 @@
     if ((el = document.getElementById('rw-rule-max'))) r.maxPerEmail = Math.max(1, parseInt(el.value, 10) || 5);
     if ((el = document.getElementById('rw-rule-norepeat'))) r.avoidRepeats = el.checked;
     if ((el = document.getElementById('rw-rule-notesonly'))) r.withNotesOnly = el.checked;
+    if ((el = document.getElementById('rw-rule-includenotes'))) r.includeNotes = el.checked;
   }
 
   function snapshotCloudflareInputs() {

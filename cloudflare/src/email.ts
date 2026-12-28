@@ -101,19 +101,20 @@ export function formatDigestEmail(
 
     for (const h of group.items) {
       const content = displayText(h);
+      const showNote = rule.includeNotes !== false && Boolean(h.note.trim()) && content !== h.note;
       txtLines.push(`> ${content}`);
       const meta: string[] = [];
       if (h.page >= 0) meta.push(`Page ${h.page}`);
       if (h.type) meta.push(h.type);
       if (h.color) meta.push(h.color);
-      if (h.note.trim()) txtLines.push(`  Note: ${h.note}`);
+      if (showNote) txtLines.push(`  Note: ${h.note}`);
       if (meta.length) txtLines.push(`  [${meta.join(' · ')}]`);
       txtLines.push('');
 
       htmlSections.push(
         `<div style="border-left:4px solid ${colorHex(h.color)};background:#f9fafb;padding:12px 16px;border-radius:0 8px 8px 0;margin:10px 0;">` +
           `<div style="font-size:15px;line-height:1.58;color:#111827;white-space:pre-wrap;">${escapeHtml(content)}</div>` +
-          (h.note.trim()
+          (showNote
             ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #d1d5db;font-size:13px;color:#374151;white-space:pre-wrap;"><strong>Note:</strong> ${escapeHtml(h.note)}</div>`
             : '') +
           (meta.length

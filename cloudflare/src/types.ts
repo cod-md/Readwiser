@@ -27,6 +27,7 @@ export interface EmailRule {
   maxPerEmail: number;
   avoidRepeats: boolean;
   withNotesOnly: boolean;
+  includeNotes: boolean;
   allowedTypes: string[]; // ["annotation", "excerpt", "bookmark", "notebook"]
   allowedColors: string[]; // empty = all colors
   selectedBookHashes: string[]; // empty = all books
@@ -124,6 +125,7 @@ export function defaultRule(timezone = 'UTC'): EmailRule {
     maxPerEmail: 5,
     avoidRepeats: true,
     withNotesOnly: false,
+    includeNotes: true,
     allowedTypes: ['annotation', 'excerpt'],
     allowedColors: [],
     selectedBookHashes: [],
@@ -211,6 +213,7 @@ export function normalizeRule(raw: Partial<EmailRule>, fallbackTz: string, idx =
     maxPerEmail: Math.max(1, Math.min(200, Math.floor(Number(raw.maxPerEmail) || 5))),
     avoidRepeats: typeof raw.avoidRepeats === 'boolean' ? raw.avoidRepeats : true,
     withNotesOnly: Boolean(raw.withNotesOnly),
+    includeNotes: typeof raw.includeNotes === 'boolean' ? raw.includeNotes : true,
     allowedTypes: cleanStringArray(raw.allowedTypes, base.allowedTypes),
     allowedColors: cleanStringArray(raw.allowedColors, []),
     selectedBookHashes: cleanStringArray(raw.selectedBookHashes, []),
