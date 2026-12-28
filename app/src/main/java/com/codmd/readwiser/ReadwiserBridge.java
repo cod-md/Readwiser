@@ -25,7 +25,21 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class ReadwiserBridge {
 
     private static final ExecutorService EXEC = Executors.newCachedThreadPool();
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile Handler mainHandler;
+
+    private static Handler getMainHandler() {
+        Handler h = mainHandler;
+        if (h == null) {
+            synchronized (ReadwiserBridge.class) {
+                h = mainHandler;
+                if (h == null) {
+                    h = new Handler(Looper.getMainLooper());
+                    mainHandler = h;
+                }
+            }
+        }
+        return h;
+    }
 
     private final Context appContext;
     private final WeakReference<WebView> webViewRef;
@@ -77,7 +91,7 @@ public final class ReadwiserBridge {
 
         AtomicReference<String> urlRef = new AtomicReference<>("");
         CountDownLatch latch = new CountDownLatch(1);
-        MAIN.post(() -> {
+        getMainHandler().post(() -> {
             try {
                 urlRef.set(wv.getUrl());
             } finally {
@@ -181,7 +195,7 @@ public final class ReadwiserBridge {
         if ("toast".equals(method)) {
             String msg = args.optString("message", "");
             if (!msg.isEmpty()) {
-                MAIN.post(() -> Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show());
+                getMainHandler().post(() -> Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show());
             }
             return new JSONObject().put("ok", true);
         }
@@ -236,7 +250,7 @@ public final class ReadwiserBridge {
         if (wv == null) return;
         String js = "window.__readwiserResolve && window.__readwiserResolve("
                 + reqId + "," + payload.toString() + ");";
-        MAIN.post(() -> {
+        getMainHandler().post(() -> {
             try {
                 wv.evaluateJavascript(js, null);
             } catch (Throwable ignored) {
