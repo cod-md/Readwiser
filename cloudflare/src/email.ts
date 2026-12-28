@@ -175,7 +175,9 @@ export async function dispatchEmail(
   }
   const fromEmail = providerCfg.fromEmail.trim();
   const fromName = (providerCfg.fromName || 'Readwiser').trim();
-  const formattedFrom = fromName ? `${sanitizeHeader(fromName)} <${fromEmail}>` : fromEmail;
+  const formattedFrom = fromEmail
+    ? (fromName ? `${sanitizeHeader(fromName)} <${fromEmail}>` : fromEmail)
+    : '';
 
   switch (providerCfg.provider) {
     case 'cloudflare': {
@@ -202,7 +204,7 @@ export async function dispatchEmail(
       if (!apiKey) {
         throw new Error('Resend API key missing (enter it in Readest or set RESEND_API_KEY secret).');
       }
-      const sender = formattedFrom || 'Readwiser <onboarding@resend.dev>';
+      const sender = formattedFrom || (fromName ? `${sanitizeHeader(fromName)} <onboarding@resend.dev>` : 'onboarding@resend.dev');
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
