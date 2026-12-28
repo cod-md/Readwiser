@@ -113,11 +113,12 @@
       '#rw-tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--rw-border,#ddd);overflow-x:auto;background:var(--rw-bg2,#f4f4f5);}',
       '.rw-tab{flex:1;white-space:nowrap;border:none;background:transparent;color:var(--rw-muted,#666);padding:8px 10px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;}',
       '.rw-tab.active{background:var(--rw-bg,#fff);color:var(--rw-fg,#111);box-shadow:0 1px 4px rgba(0,0,0,.1);}',
-      '#rw-body{flex:1;overflow-y:auto;padding:14px 16px 28px;-webkit-overflow-scrolling:touch;}',
+      '#rw-body{flex:1;overflow-y:auto;padding:14px 16px 44px;-webkit-overflow-scrolling:touch;}',
       '.rw-card{background:var(--rw-bg2,#f4f4f5);border:1px solid var(--rw-border,#ddd);border-radius:14px;padding:13px;margin-bottom:12px;}',
       '.rw-card h3{margin:0 0 8px;font-size:14px;font-weight:700;color:var(--rw-fg,#111);display:flex;align-items:center;justify-content:space-between;gap:8px;}',
       '.rw-label{display:block;font-size:12px;color:var(--rw-muted,#666);margin:9px 0 4px;font-weight:600;}',
       '.rw-input,.rw-select{width:100%;box-sizing:border-box;background:var(--rw-bg,#fff);color:var(--rw-fg,#111);border:1px solid var(--rw-border,#ccc);border-radius:10px;padding:9px 11px;font-size:14px;outline:none;}',
+      '.rw-select{padding-right:28px;}',
       '.rw-input:focus,.rw-select:focus{border-color:var(--rw-primary,#4f46e5);}',
       '.rw-row{display:flex;gap:8px;align-items:center;}',
       '.rw-row > *{flex:1;min-width:0;}',
@@ -457,11 +458,11 @@
           '<input id="rw-setup-to" class="rw-input" type="email" placeholder="you@gmail.com"/>' +
           '<div class="rw-row" style="margin-top:4px;">' +
           '<div><label class="rw-label">Email provider</label><select id="rw-setup-provider" class="rw-select">' +
-          '<option value="resend">Resend (100/day free)</option>' +
-          '<option value="brevo">Brevo (300/day free)</option>' +
-          '<option value="cloudflare">Cloudflare Email Service</option>' +
+          '<option value="resend">Resend (free)</option>' +
+          '<option value="brevo">Brevo (free)</option>' +
+          '<option value="cloudflare">CF Email</option>' +
           '</select></div>' +
-          '<div><label class="rw-label">From email (optional)</label><input id="rw-setup-from" class="rw-input" type="email" placeholder="digest@yourdomain.com"/></div>' +
+          '<div><label class="rw-label">From email (optional)</label><input id="rw-setup-from" class="rw-input" type="email" placeholder="you@domain.com"/></div>' +
           '</div>' +
           '<label class="rw-label">Provider API key (optional — can add later)</label>' +
           '<input id="rw-setup-pkey" class="rw-input" type="password" placeholder="re_... or xkeysib-..."/>' +

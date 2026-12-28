@@ -37,10 +37,13 @@ import io.github.libxposed.api.XposedModuleInterface;
 public class MainModule extends XposedModule {
 
     private static final AtomicBoolean LIFECYCLE_HOOKED = new AtomicBoolean(false);
-    private static final AtomicBoolean WEBVIEW_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean WEBVIEW_CREATE_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean WEBVIEW_LOAD_HOOKED = new AtomicBoolean(false);
     private static final ExecutorService SYNC_EXEC = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Map<WebView, String> ATTACHED_WEBVIEWS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<WebView, Boolean> RELOADED_FOR_BRIDGE =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private volatile String cachedUiScript;
@@ -48,7 +51,7 @@ public class MainModule extends XposedModule {
     @Override
     public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
         super.onModuleLoaded(param);
-        log(4, Constants.TAG, "Readwiser 2.0 loaded in process: " + param.getProcessName());
+        log(4, Constants.TAG, "Readwiser 2.1.2 loaded in process: " + param.getProcessName());
     }
 
     @Override
@@ -56,6 +59,7 @@ public class MainModule extends XposedModule {
         super.onPackageLoaded(param);
         if (!Constants.TARGET_PACKAGE.equals(param.getPackageName())) return;
         installActivityLifecycleHooks();
+        installWebViewLoadHooks();
     }
 
     @Override
@@ -63,7 +67,68 @@ public class MainModule extends XposedModule {
         super.onPackageReady(param);
         if (!Constants.TARGET_PACKAGE.equals(param.getPackageName())) return;
         installActivityLifecycleHooks();
+        installWebViewLoadHooks();
         installReadestWebViewCreateHook(param.getClassLoader());
+    }
+
+    private void installWebViewLoadHooks() {
+        if (!WEBVIEW_LOAD_HOOKED.compareAndSet(false, true)) return;
+        try {
+            Method loadUrl1 = WebView.class.getDeclaredMethod("loadUrl", String.class);
+            hook(loadUrl1)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object self = chain.getThisObject();
+                        if (self instanceof WebView && !chain.getArgs().isEmpty()) {
+                            Object arg0 = chain.getArgs().get(0);
+                            if (arg0 instanceof String && ReadwiserBridge.isTrustedOriginUrl((String) arg0)) {
+                                WebView wv = (WebView) self;
+                                attachBridge(wv);
+                                log(4, Constants.TAG, "Pre-attached bridge before loadUrl(" + arg0 + ")");
+                            }
+                        }
+                        return chain.proceed();
+                    });
+
+            Method loadUrl2 = WebView.class.getDeclaredMethod("loadUrl", String.class, Map.class);
+            hook(loadUrl2)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object self = chain.getThisObject();
+                        if (self instanceof WebView && !chain.getArgs().isEmpty()) {
+                            Object arg0 = chain.getArgs().get(0);
+                            if (arg0 instanceof String && ReadwiserBridge.isTrustedOriginUrl((String) arg0)) {
+                                WebView wv = (WebView) self;
+                                attachBridge(wv);
+                                log(4, Constants.TAG, "Pre-attached bridge before loadUrl(headers)(" + arg0 + ")");
+                            }
+                        }
+                        return chain.proceed();
+                    });
+
+            Method loadData = WebView.class.getDeclaredMethod(
+                    "loadDataWithBaseURL",
+                    String.class, String.class, String.class, String.class, String.class
+            );
+            hook(loadData)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object self = chain.getThisObject();
+                        if (self instanceof WebView && !chain.getArgs().isEmpty()) {
+                            Object baseUrl = chain.getArgs().get(0);
+                            if (baseUrl instanceof String && ReadwiserBridge.isTrustedOriginUrl((String) baseUrl)) {
+                                WebView wv = (WebView) self;
+                                attachBridge(wv);
+                                log(4, Constants.TAG, "Pre-attached bridge before loadDataWithBaseURL");
+                            }
+                        }
+                        return chain.proceed();
+                    });
+
+            log(4, Constants.TAG, "Hooked WebView.loadUrl/loadDataWithBaseURL");
+        } catch (Throwable t) {
+            log(6, Constants.TAG, "Failed hooking WebView load methods", t);
+        }
     }
 
     private void installActivityLifecycleHooks() {
@@ -105,7 +170,7 @@ public class MainModule extends XposedModule {
     }
 
     private void installReadestWebViewCreateHook(ClassLoader classLoader) {
-        if (!WEBVIEW_HOOKED.compareAndSet(false, true)) return;
+        if (!WEBVIEW_CREATE_HOOKED.compareAndSet(false, true)) return;
         try {
             Class<?> mainClass = classLoader.loadClass(Constants.READEST_MAIN_ACTIVITY);
             Method onWebViewCreate = mainClass.getDeclaredMethod("onWebViewCreate", WebView.class);
@@ -121,7 +186,7 @@ public class MainModule extends XposedModule {
                     });
             log(4, Constants.TAG, "Hooked Readest MainActivity.onWebViewCreate");
         } catch (Throwable t) {
-            log(5, Constants.TAG, "onWebViewCreate hook skipped (will use view-tree fallback): " + t.getMessage());
+            log(5, Constants.TAG, "onWebViewCreate hook skipped (using WebView.loadUrl hook): " + t.getMessage());
         }
     }
 
@@ -140,16 +205,32 @@ public class MainModule extends XposedModule {
                 scheduleInjectCheck(activity, attempt + 1);
                 return;
             }
-            attachBridge(wv);
+            String token = attachBridge(wv);
+            if (token == null) return;
+            String currentUrl = wv.getUrl();
+            if (currentUrl == null || currentUrl.isEmpty() || !ReadwiserBridge.isTrustedOriginUrl(currentUrl)) {
+                scheduleInjectCheck(activity, attempt + 1);
+                return;
+            }
             try {
                 wv.evaluateJavascript(
-                        "Boolean(window.__readwiserLoaded && window.ReadwiserNative)",
+                        "(function(){return {ui:Boolean(window.__readwiserLoaded),br:Boolean(window.ReadwiserNative && typeof window.ReadwiserNative.call==='function')};})()",
                         value -> {
-                            if ("true".equals(value)) {
-                                // Already injected — just refresh visibility/prefs
-                                injectUiScriptIfNeeded(wv, wv.getContext().getApplicationContext(), getToken(wv));
-                            } else {
-                                injectUiScriptIfNeeded(wv, wv.getContext().getApplicationContext(), getToken(wv));
+                            boolean hasUi = value != null && value.contains("\"ui\":true");
+                            boolean hasBridge = value != null && value.contains("\"br\":true");
+                            if (!hasBridge) {
+                                // Android WebView only exposes addJavascriptInterface objects after a navigation/reload.
+                                Boolean alreadyReloaded = RELOADED_FOR_BRIDGE.get(wv);
+                                if (!Boolean.TRUE.equals(alreadyReloaded)) {
+                                    RELOADED_FOR_BRIDGE.put(wv, Boolean.TRUE);
+                                    log(4, Constants.TAG, "Bridge missing on already-loaded page; reloading WebView once");
+                                    wv.reload();
+                                    scheduleInjectCheck(activity, attempt + 1);
+                                    return;
+                                }
+                            }
+                            injectUiScriptIfNeeded(wv, wv.getContext().getApplicationContext(), token);
+                            if (!hasUi || !hasBridge) {
                                 scheduleInjectCheck(activity, attempt + 1);
                             }
                         }
