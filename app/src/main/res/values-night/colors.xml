@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rw_primary">#6366F1</color>
+    <color name="rw_primary_dark">#4F46E5</color>
+    <color name="rw_bg">#0F172A</color>
+    <color name="rw_card">#1E293B</color>
+    <color name="rw_input_bg">#0F172A</color>
+    <color name="rw_border">#475569</color>
+    <color name="rw_text">#F1F5F9</color>
+    <color name="rw_muted">#94A3B8</color>
+    <color name="rw_ok">#4ADE80</color>
+    <color name="rw_warn">#FBBF24</color>
+    <color name="rw_button_bg">#334155</color>
+    <color name="rw_button_text">#F1F5F9</color>
+</resources>

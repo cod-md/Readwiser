@@ -4,5 +4,12 @@
         <item name="colorPrimary">@color/rw_primary</item>
         <item name="colorPrimaryDark">@color/rw_primary_dark</item>
         <item name="colorAccent">@color/rw_primary</item>
+        <item name="android:windowBackground">@color/rw_bg</item>
+        <item name="android:textColorPrimary">@color/rw_text</item>
+        <item name="android:textColorSecondary">@color/rw_muted</item>
+        <item name="android:editTextColor">@color/rw_text</item>
+        <item name="android:textColorHint">@color/rw_muted</item>
+        <item name="colorControlNormal">@color/rw_muted</item>
+        <item name="colorControlActivated">@color/rw_primary</item>
     </style>
 </resources>

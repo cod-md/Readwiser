@@ -3,7 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/rw_bg"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    android:fitsSystemWindows="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -127,7 +128,7 @@
                 android:id="@+id/showInAppButtonSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="6dp"
                 android:text="Show floating RW button inside Readest"
                 android:textColor="@color/rw_text" />
 
@@ -209,12 +210,14 @@
                 android:id="@+id/digestModeSpinner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp" />
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
@@ -227,18 +230,22 @@
 
                 <EditText
                     android:id="@+id/maxPerEmailInput"
-                    android:layout_width="72dp"
+                    android:layout_width="76dp"
                     android:layout_height="wrap_content"
+                    android:background="@drawable/bg_input"
                     android:gravity="center"
                     android:hint="5"
-                    android:inputType="number" />
+                    android:inputType="number"
+                    android:textColor="@color/rw_text"
+                    android:textColorHint="@color/rw_muted"
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <Switch
                 android:id="@+id/avoidRepeatsSwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="8dp"
                 android:text="Avoid repeating highlights until cycled"
                 android:textColor="@color/rw_text" />
 
@@ -246,14 +253,14 @@
                 android:id="@+id/withNotesOnlySwitch"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="6dp"
                 android:text="Only include highlights that have a note"
                 android:textColor="@color/rw_text" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:orientation="horizontal">
 
                 <Button
@@ -316,29 +323,13 @@
                 android:textSize="16sp"
                 android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/recipientEmailInput"
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="Recipient email (comma-separated for multiple)"
-                android:inputType="textEmailAddress" />
-
-            <EditText
-                android:id="@+id/subjectTemplateInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="Subject ({count}, {books}, {date})"
-                android:inputType="text" />
-
-            <EditText
-                android:id="@+id/smtpHostInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="SMTP host (e.g. smtp.gmail.com)"
-                android:inputType="textUri" />
+                android:layout_marginTop="4dp"
+                android:text="Quick presets (fills host, port &amp; security):"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -346,53 +337,240 @@
                 android:layout_marginTop="6dp"
                 android:orientation="horizontal">
 
-                <EditText
-                    android:id="@+id/smtpPortInput"
+                <Button
+                    android:id="@+id/presetGmailButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:text="Gmail"
+                    android:textAllCaps="false"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/presetOutlookButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="Outlook"
+                    android:textAllCaps="false"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/presetYahooButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="Yahoo"
+                    android:textAllCaps="false"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/presetIcloudButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:text="iCloud"
+                    android:textAllCaps="false"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Recipient email"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/recipientEmailInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="you@gmail.com (comma-separated for multiple)"
+                android:inputType="textEmailAddress"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Subject template"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/subjectTemplateInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="Readwiser — {count} highlight(s) from {books}"
+                android:inputType="text"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="SMTP host"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/smtpHostInput"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="smtp.gmail.com"
+                android:inputType="textUri"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="Port (465)"
-                    android:inputType="number" />
+                    android:orientation="vertical">
 
-                <Spinner
-                    android:id="@+id/smtpSecuritySpinner"
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Port"
+                        android:textColor="@color/rw_muted"
+                        android:textSize="12sp" />
+
+                    <EditText
+                        android:id="@+id/smtpPortInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/bg_input"
+                        android:hint="465"
+                        android:inputType="number"
+                        android:textColor="@color/rw_text"
+                        android:textColorHint="@color/rw_muted"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:layout_weight="1" />
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Security"
+                        android:textColor="@color/rw_muted"
+                        android:textSize="12sp" />
+
+                    <Spinner
+                        android:id="@+id/smtpSecuritySpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:background="@drawable/bg_input" />
+                </LinearLayout>
             </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="SMTP username (your email)"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
 
             <EditText
                 android:id="@+id/smtpUsernameInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="SMTP username / email"
-                android:inputType="textEmailAddress" />
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="you@gmail.com"
+                android:inputType="textEmailAddress"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="SMTP password / App Password"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
 
             <EditText
                 android:id="@+id/smtpPasswordInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="SMTP password / App Password"
-                android:inputType="textPassword" />
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="16-letter App Password (for Gmail)"
+                android:inputType="textPassword"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="From email (optional)"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
 
             <EditText
                 android:id="@+id/senderEmailInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="From email (optional, defaults to SMTP username)"
-                android:inputType="textEmailAddress" />
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="Defaults to SMTP username"
+                android:inputType="textEmailAddress"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="From display name"
+                android:textColor="@color/rw_muted"
+                android:textSize="12sp" />
 
             <EditText
                 android:id="@+id/senderNameInput"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:hint="From display name (default: Readwiser)"
-                android:inputType="textPersonName" />
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_input"
+                android:hint="Readwiser"
+                android:inputType="textPersonName"
+                android:textColor="@color/rw_text"
+                android:textColorHint="@color/rw_muted"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <!-- Actions -->

@@ -4,9 +4,12 @@
     <color name="rw_primary_dark">#4338CA</color>
     <color name="rw_bg">#F4F5F7</color>
     <color name="rw_card">#FFFFFF</color>
-    <color name="rw_border">#E5E7EB</color>
+    <color name="rw_input_bg">#F9FAFB</color>
+    <color name="rw_border">#D1D5DB</color>
     <color name="rw_text">#111827</color>
     <color name="rw_muted">#6B7280</color>
     <color name="rw_ok">#15803D</color>
     <color name="rw_warn">#B45309</color>
+    <color name="rw_button_bg">#EEF2FF</color>
+    <color name="rw_button_text">#312E81</color>
 </resources>

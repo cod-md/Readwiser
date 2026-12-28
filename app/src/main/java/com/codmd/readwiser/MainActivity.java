@@ -215,10 +215,24 @@ public class MainActivity extends AppCompatActivity {
         senderEmailInput = findViewById(R.id.senderEmailInput);
         senderNameInput = findViewById(R.id.senderNameInput);
 
-        digestModeSpinner.setAdapter(new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, DIGEST_MODE_LABELS));
-        smtpSecuritySpinner.setAdapter(new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, SEC_OPTIONS));
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(
+                this, R.layout.spinner_item, DIGEST_MODE_LABELS);
+        modeAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        digestModeSpinner.setAdapter(modeAdapter);
+
+        ArrayAdapter<String> secAdapter = new ArrayAdapter<>(
+                this, R.layout.spinner_item, SEC_OPTIONS);
+        secAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        smtpSecuritySpinner.setAdapter(secAdapter);
+
+        findViewById(R.id.presetGmailButton).setOnClickListener(
+                v -> applySmtpPreset("smtp.gmail.com", 465, 0, "Gmail"));
+        findViewById(R.id.presetOutlookButton).setOnClickListener(
+                v -> applySmtpPreset("smtp-mail.outlook.com", 587, 1, "Outlook"));
+        findViewById(R.id.presetYahooButton).setOnClickListener(
+                v -> applySmtpPreset("smtp.mail.yahoo.com", 465, 0, "Yahoo"));
+        findViewById(R.id.presetIcloudButton).setOnClickListener(
+                v -> applySmtpPreset("smtp.mail.me.com", 587, 1, "iCloud"));
 
         findViewById(R.id.syncNowButton).setOnClickListener(v -> requestLibrarySync());
         findViewById(R.id.openReadestButton).setOnClickListener(v -> openReadestApp());
@@ -233,6 +247,14 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.saveButton).setOnClickListener(v -> saveAllSettings(true));
         findViewById(R.id.sendTestButton).setOnClickListener(v -> triggerSend(Constants.ACTION_SEND_TEST));
         findViewById(R.id.sendNowButton).setOnClickListener(v -> triggerSend(Constants.ACTION_SEND_NOW));
+    }
+
+    private void applySmtpPreset(String host, int port, int securityIndex, String name) {
+        smtpHostInput.setText(host);
+        smtpPortInput.setText(String.valueOf(port));
+        smtpSecuritySpinner.setSelection(securityIndex);
+        Toast.makeText(this, name + " SMTP filled in. Enter your email & App Password.",
+                Toast.LENGTH_LONG).show();
     }
 
     private void applyConfigToUi() {
