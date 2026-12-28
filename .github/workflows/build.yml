@@ -128,7 +128,7 @@ jobs:
           CERT_SHA=""
           APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1 || true)"
           if [ -n "$APKSIGNER" ]; then
-            CERT_SHA=$("$APKSIGNER" verify --print-certs "dist/${APK_NAME}" | awk -F': ' '/certificate SHA-256 digest/{print $2; exit}')
+            CERT_SHA=$("$APKSIGNER" verify --print-certs "dist/${APK_NAME}" | awk '/certificate SHA-256 digest/{print $NF; exit}')
           fi
           echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
           echo "APK_SHA=${SHA}" >> "$GITHUB_ENV"
