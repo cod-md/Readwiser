@@ -50,7 +50,30 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest
 
+      - name: Restore Persistent Signing Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KS_FILE="$RUNNER_TEMP/readwiser.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "Restored persistent signing keystore."
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "::error::Missing ANDROID_KEYSTORE_* secrets required for tagged releases."
+            exit 1
+          else
+            echo "Persistent signing secrets not available (e.g. fork PR); using default debug keystore."
+          fi
+
       - name: Build Debug APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleDebug
 
       - name: Upload APK
@@ -102,8 +125,14 @@ jobs:
           APK_NAME="Readwiser-${TAG}-debug.apk"
           mv dist/app-debug.apk "dist/${APK_NAME}"
           SHA=$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')
+          CERT_SHA=""
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            CERT_SHA=$("$APKSIGNER" verify --print-certs "dist/${APK_NAME}" | awk -F': ' '/certificate SHA-256 digest/{print $2; exit}')
+          fi
           echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
           echo "APK_SHA=${SHA}" >> "$GITHUB_ENV"
+          echo "CERT_SHA=${CERT_SHA}" >> "$GITHUB_ENV"
 
       - name: Create or Update Release
         env:
@@ -116,14 +145,16 @@ jobs:
           Pure Vector/LSPosed injection module for **Readest** (\`com.bilingify.readest\`) with **one-tap Cloudflare Worker + D1 auto-setup**, scheduled multi-rule highlight emails, and theme-adaptive in-app UI.
 
           ### Highlights in this release
-          - No standalone app icon or permissions — injected directly into Readest (**Settings → Integrations → Readwiser**, **Library menu → Readwiser**, and optional **RW** button).
+          - Signed with a **persistent repository keystore** so future releases update cleanly in place without uninstalling.
+          - No standalone app icon or permissions — injected exclusively into **Readest → Settings → Integrations → Readwiser**.
+          - Fixed clipped modal tab text and defaulted timezone to the device timezone (with live GMT offset).
           - One-tap **Auto-Setup Everything on Cloudflare** inside Readest (auto-detects Account ID, finds/claims \`*.workers.dev\` subdomain, creates/reuses \`readwiser-db\`, runs schema, deploys bundled Worker + Cron Trigger, syncs highlights, discards provisioning token).
           - Supports **Resend**, **Brevo**, **Cloudflare Email Service**, and **Custom Webhook**.
-          - Safeguards D1 against empty-snapshot soft-deletes, polls WebView injection cleanly across slow cold starts, and updates highlight selection counts live.
 
           ### Download
           - **APK:** \`${APK_NAME}\`
-          - **SHA-256:** \`${APK_SHA}\`
+          - **APK SHA-256:** \`${APK_SHA}\`
+          - **Signing Cert SHA-256:** \`${CERT_SHA:-unknown}\`
           EOF
 
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then

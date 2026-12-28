@@ -10,17 +10,46 @@ android {
         applicationId = "com.codmd.readwiser"
         minSdk = 31
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.1.3"
+        versionCode = 7
+        versionName = "2.1.4"
+    }
+
+    val envKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    val envKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val envKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    val envKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    val hasPersistentKey = !envKeystorePath.isNullOrBlank()
+        && !envKeystorePassword.isNullOrBlank()
+        && !envKeyAlias.isNullOrBlank()
+        && !envKeyPassword.isNullOrBlank()
+        && file(envKeystorePath).exists()
+
+    signingConfigs {
+        if (hasPersistentKey) {
+            create("persistent") {
+                storeFile = file(envKeystorePath!!)
+                storePassword = envKeystorePassword
+                keyAlias = envKeyAlias
+                keyPassword = envKeyPassword
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (hasPersistentKey) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasPersistentKey) {
+                signingConfig = signingConfigs.getByName("persistent")
+            }
         }
     }
 
